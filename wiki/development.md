@@ -18,7 +18,7 @@ This page explains how to meet them.
 | [`discord/ext/commands/`](../discord/ext/commands), [`discord/ext/tasks/`](../discord/ext/tasks) | The command framework and the background-loop helper. |
 | [`discord/webhook/`](../discord/webhook) | `Webhook` (async) and `SyncWebhook` (blocking). |
 | [`discord/bin/`](../discord/bin) | Bundled libopus DLLs for Windows. |
-| [`tests/`](../tests) | The pytest suite, the memory benchmark and the traffic harness. Everything is offline. |
+| [`tests/`](../tests) | The pytest suite, the memory benchmark and the traffic harness. Everything is offline except two `network`-marked tests, which run only with `--run-network`. |
 | [`tools/`](../tools) | `stress_bench.py`, `profile_live.py` and `sync_wiki.py`. Not part of the package. |
 | [`docs/`](../docs) | The Sphinx documentation: API reference, changelog, FAQ, guides, the audit report and the upstream divergence map. |
 | [`wiki/`](../wiki) | This wiki. Published to the GitHub Wiki by a workflow. |
@@ -81,8 +81,12 @@ What each one guards:
   `# type: ignore` comments in `utils.py` that are only needed when orjson is
   missing, and one in `ext/commands/bot.py`); errors must stay at 0.
 - **pytest** runs with `asyncio_mode = "strict"`, so every async test needs
-  `@pytest.mark.asyncio`. Tests marked `perf` (allocation-count smoke tests)
-  only run in the CI legs with the `speed` extra.
+  `@pytest.mark.asyncio`, and async fixtures get a function-scoped event loop
+  (`asyncio_default_fixture_loop_scope`, which needs pytest-asyncio 0.24 or
+  later). Tests marked `perf` (allocation-count smoke tests) only run in the
+  CI legs with the `speed` extra. Tests marked `network` (the two live
+  version-scraping tests in `tests/test_info_retrieval.py`) are skipped unless
+  you pass `--run-network`; the 3.13 CI leg runs them.
 - **Sphinx** builds with `-n -W`: every cross-reference (`:class:`,
   `:meth:`, `:attr:`) must resolve, and every warning fails the build. A new
   public class needs an `autoclass` (and usually an `attributetable`) entry in
@@ -138,7 +142,7 @@ or `uv python install 3.10 3.14` are a quick way to get them locally.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `Test` (`test.yml`) | every push and pull request | pytest on 3.10 to 3.14 with the `test` extra, plus 3.12 and 3.14 with `test,speed`. Coverage is printed. `perf` tests only run in the speed legs. |
+| `Test` (`test.yml`) | every push and pull request | pytest on 3.10 to 3.14 with the `test` extra, plus 3.12 and 3.14 with `test,speed`. CI fails if coverage drops below `fail_under` (50%) in `pyproject.toml`. The 3.13 leg also runs the `network` tests. `perf` tests only run in the speed legs. |
 | `Lint` (`lint.yml`) | every push and pull request | pyright 1.1.394 and ruff 0.12. |
 | `Build` (`build.yml`) | every push and pull request | `python -m build` (wheel and sdist) and the Sphinx build with `-W`. |
 | `Wiki` (`wiki.yml`) | pushes to `master` that touch `wiki/` | Renders `wiki/` and pushes it to the GitHub Wiki. |
@@ -151,7 +155,9 @@ already ran.
 ## The tests
 
 Tests must stay **offline**: no network, and no real tokens, webhook URLs or
-user IDs (use small fake IDs such as `100`, `501`).
+user IDs (use small fake IDs such as `100`, `501`). The only exceptions are
+the two `network`-marked tests in `tests/test_info_retrieval.py`, which are
+skipped unless pytest is given `--run-network`.
 
 ### How the suite is organised
 
