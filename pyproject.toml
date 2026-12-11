@@ -158,8 +158,8 @@ typeCheckingMode = "basic"
 
 [tool.pytest.ini_options]
 asyncio_mode = "strict"
-# Each test gets its own event loop (pytest-asyncio's default, set explicitly:
-# leaving it unset warns on every run)
+# Async fixtures use a function-scoped event loop (set explicitly: leaving it
+# unset warns on every run)
 asyncio_default_fixture_loop_scope = "function"
 markers = [
     "perf: allocation-count performance smoke tests (run in the speed-extras CI legs)",
