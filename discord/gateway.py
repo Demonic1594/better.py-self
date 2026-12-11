@@ -1394,10 +1394,22 @@ class DiscordVoiceWebSocket:
         ws._max_heartbeat_timeout = 60.0
         ws.thread_id = threading.get_ident()
 
-        if resume:
-            await ws.resume()
-        else:
-            await ws.identify()
+        try:
+            if resume:
+                await ws.resume()
+            else:
+                await ws.identify()
+        except BaseException:
+            # Nobody else holds this socket yet: a failed or cancelled handshake
+            # would leave it open (dolfies/discord.py-self f3301d9). Bounded, like
+            # the main gateway's, so a stuck close can't hold up the retry
+            try:
+                await asyncio.wait_for(ws.close(), timeout=5.0)
+            except Exception:
+                # Not BaseException: a cancel that lands during the close must
+                # win over the handshake error, or the caller would retry
+                _log.debug('Ignoring an error closing the voice socket after a failed handshake.', exc_info=True)
+            raise
 
         return ws
 
@@ -1546,6 +1558,7 @@ class DiscordVoiceWebSocket:
                 self._keep_alive.ack()
         elif op == self.RESUMED:
             _log.debug('Voice RESUME succeeded.')
+            self.secret_key = self._connection.secret_key
         elif op == self.SESSION_DESCRIPTION:
             self._connection.mode = data['mode']
             self._connection.audio_codec = data['audio_codec']

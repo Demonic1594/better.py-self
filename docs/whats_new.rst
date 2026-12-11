@@ -16,7 +16,22 @@ in specific versions.
 Unreleased
 -----------
 
-Nothing yet.
+New Features
+~~~~~~~~~~~~~
+
+- :meth:`Guild.join_requests` takes ``oldest_first``, from dolfies/discord.py-self.
+
+Behaviour Changes
+~~~~~~~~~~~~~~~~~~
+
+- :meth:`Guild.join_requests` with ``after`` now yields the oldest request first, as other iterators with ``after`` do; pass ``oldest_first=False`` for newest first (before, it walked forward page by page and was newest first only within each page). With ``after`` and ``oldest_first=False`` (or ``before`` and ``oldest_first=True``), it stops at the first page past the other bound instead of fetching the rest of the history.
+
+Fixes
+~~~~~
+
+- A voice RESUME (after close code 4015 or a network drop) never completed: it rejoined the channel, waited for voice updates that never came, and the new socket never got its secret key. After 30 seconds voice disconnected completely. Resumes now reuse the session and finish, as in dolfies/discord.py-self.
+- A rejected voice RESUME was retried as a RESUME on every remaining attempt, so all of them failed. The retry now identifies from scratch.
+- A voice websocket whose IDENTIFY or RESUME failed was left open. It is now closed.
 
 .. _vp2p3p5:
 

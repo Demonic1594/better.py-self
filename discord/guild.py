@@ -96,7 +96,7 @@ from .sticker import GuildSticker
 from .soundboard import SoundboardSound
 from .file import File
 from .audit_logs import AuditLogEntry
-from .object import Object
+from .object import OLDEST_OBJECT, Object
 from .profile import MemberProfile
 from .partial_emoji import PartialEmoji
 from .welcome_screen import *
@@ -6583,6 +6583,7 @@ class Guild(Hashable):
         limit: Optional[int] = 100,
         before: Snowflake = MISSING,
         after: Snowflake = MISSING,
+        oldest_first: bool = MISSING,
     ) -> AsyncIterator[JoinRequest]:
         """Retrieves an :term:`asynchronous iterator` of the guild's :class:`JoinRequest`\\s.
 
@@ -6616,6 +6617,15 @@ class Guild(Hashable):
             Retrieve join requests before this join request.
         after: :class:`abc.Snowflake`
             Retrieve join requests after this join request.
+
+            .. versionchanged:: 2.3.6
+                With ``after``, join requests are returned oldest first unless
+                ``oldest_first`` is set to ``False``.
+        oldest_first: :class:`bool`
+            If set to ``True``, return join requests in oldest->newest order.
+            Defaults to ``True`` if ``after`` is specified, otherwise ``False``.
+
+            .. versionadded:: 2.3.6
 
         Raises
         -------
@@ -6664,10 +6674,24 @@ class Guild(Hashable):
 
             return data, after, limit
 
-        if after is not MISSING:
-            strategy, state_ = _after_strategy, after
+        if oldest_first is MISSING:
+            reverse = after is not MISSING
+        else:
+            reverse = oldest_first
+
+        predicate = None
+
+        if reverse:
+            # Without an ``after`` the oldest page has to be asked for explicitly:
+            # an unbounded request returns the newest page, and paging "after" it
+            # would end at once (the same OLDEST_OBJECT start the history iterators use)
+            strategy, state_ = _after_strategy, (after if after is not MISSING else OLDEST_OBJECT)
+            if before is not MISSING:
+                predicate = lambda r: int(r['id']) < before.id
         else:
             strategy, state_ = _before_strategy, before
+            if after is not MISSING:
+                predicate = lambda r: int(r['id']) > after.id
 
         while True:
             retrieve = 100 if limit is None else min(limit, 100)
@@ -6679,6 +6703,17 @@ class Guild(Hashable):
             # Terminate loop on next iteration; there's no data left after this
             if len(data) < 100:
                 limit = 0
+
+            if reverse:
+                data = data[::-1]
+            if predicate is not None:
+                kept = [raw for raw in data if predicate(raw)]
+                if len(kept) != len(data):
+                    # Pages run in id order, so once one crosses the other bound every
+                    # later page is out of range too: stop instead of paging through
+                    # the rest of the history just to filter it all out
+                    limit = 0
+                data = kept
 
             for raw_request in data:
                 yield JoinRequest(data=raw_request, state=state)
