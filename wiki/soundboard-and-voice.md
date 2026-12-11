@@ -48,7 +48,9 @@ await vc.disconnect()
   network error in place of the close code when there was none, and
   `connect()` raises. If you are kicked or disconnected from outside while it
   connects, it stops retrying and logs
-  `The voice connection was closed while connecting. Not retrying.`
+  `The voice connection was closed while connecting. Not retrying.` (or
+  `The voice connection was closed while waiting to retry. Not retrying.`
+  if it happens between attempts).
 - `vc.latency` is `inf` until the first heartbeat ACK; `average_latency`
   averages the last 20.
 - `move_to(channel, timeout=30.0)`: if the move doesn't complete in time, it
