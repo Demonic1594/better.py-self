@@ -28,12 +28,14 @@ import pytest
 from discord import HeadersContext
 
 
+@pytest.mark.network
 @pytest.mark.asyncio
 async def test_build_number():
     async with aiohttp.ClientSession() as session:
         assert await HeadersContext.scrape_client_build_number(session) is not None
 
 
+@pytest.mark.network
 @pytest.mark.asyncio
 async def test_browser_version():
     async with aiohttp.ClientSession() as session:
