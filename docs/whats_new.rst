@@ -32,6 +32,7 @@ Fixes
 - A voice RESUME (after close code 4015 or a network drop) never completed: it rejoined the channel, waited for voice updates that never came, and the new socket never got its secret key. After 30 seconds voice disconnected completely. Resumes now reuse the session and finish, as in dolfies/discord.py-self.
 - A rejected voice RESUME was retried as a RESUME on every remaining attempt, so all of them failed. The retry now identifies from scratch.
 - A voice websocket whose IDENTIFY or RESUME failed was left open. It is now closed.
+- :meth:`VoiceClient.disconnect` (and ``move_to(None)``) did not stop the voice websocket poller. If the voice socket had just dropped, the poller woke from its reconnect delay, or finished its reconnect handshake, after the disconnect and joined the channel again. The disconnect now stops the poller first, and leaves the channel even if the poller's reconnect had not finished.
 
 .. _vp2p3p5:
 

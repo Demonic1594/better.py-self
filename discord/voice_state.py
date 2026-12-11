@@ -690,6 +690,22 @@ class VoiceConnectionState:
             connector.cancel()
             await asyncio.wait([connector], timeout=10.0)
             force = True
+        runner = self._runner if abort_connect else None
+        if runner is not None and asyncio.current_task() is not runner:
+            # The same for the websocket poller. Between reconnect attempts (its
+            # backoff sleep, or its own reconnect handshake) it would otherwise
+            # go on to call _connect() and join the channel again after the user
+            # left. Upstream stops it only in connect() and soft_disconnect()
+            self._runner = None
+            if not runner.done():
+                runner.cancel()
+                _, pending = await asyncio.wait([runner], timeout=10.0)
+                if pending:
+                    _log.warning('The voice websocket poller did not stop within 10 seconds of the disconnect.')
+                # A poller stopped mid-reconnect has torn the old connection down
+                # (state disconnected) and may have rejoined the channel or opened
+                # a new socket since, so leave without the is_connected() shortcut
+                force = True
         if not force and not self.is_connected():
             return
 
