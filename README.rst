@@ -263,8 +263,8 @@ Differences From Upstream
 --------------------------
 
 - The package still installs as ``discord`` (import ``discord`` as usual),
-  but the distribution is named ``better.py-self`` (the v2.3.5 wheel still
-  used ``discord_py_self``). A package that requires ``discord.py-self`` is
+  but the distribution is named ``better.py-self`` (v2.3.5 and older were
+  still published as ``discord.py-self``). A package that requires ``discord.py-self`` is
   not satisfied by this fork.
 - Upstream's ``selfcord.py`` renamed build (the ``renamed`` branch) is not
   carried by this fork; it was removed together with the destructive
