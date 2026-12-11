@@ -68,7 +68,7 @@ speed = [
 test = [
     "coverage[toml]",
     "pytest",
-    "pytest-asyncio",
+    "pytest-asyncio>=0.24",
     "pytest-cov",
     "pytest-mock",
     "typing-extensions>=4.3,<5",
@@ -127,6 +127,10 @@ omit = [
 ]
 
 [tool.coverage.report]
+# A floor, not a target: the suite covers about 53% (3.13, -m "not perf",
+# December 2026). It fails CI if a change drops coverage well below that,
+# for example when a test module stops being collected
+fail_under = 50
 exclude_lines = [
     "pragma: no cover",
     "@overload",
@@ -154,6 +158,10 @@ typeCheckingMode = "basic"
 
 [tool.pytest.ini_options]
 asyncio_mode = "strict"
+# Each test gets its own event loop (pytest-asyncio's default, set explicitly:
+# leaving it unset warns on every run)
+asyncio_default_fixture_loop_scope = "function"
 markers = [
     "perf: allocation-count performance smoke tests (run in the speed-extras CI legs)",
+    "network: reaches real services; skipped unless pytest is given --run-network (one CI leg)",
 ]
