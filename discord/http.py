@@ -1019,13 +1019,22 @@ class HTTPClient:
             if not self._started:
                 await self._startup()
 
-    async def _startup(self) -> None:
+    def _reset_global_gate(self) -> None:
+        previous = self._global_over
         self._global_over = asyncio.Event()
         self._global_over.set()
         self._global_until = 0.0
         self._global_holders = 0
-        # Invalidates cooldown releases scheduled before a restart
+        # Invalidates cooldown releases from before a restart, so they can't
+        # reopen the new gate during a cooldown that began after it
         self._global_generation = self._global_generation + 1
+        if previous is not MISSING:
+            # Nothing sets a replaced gate any more, so wake the requests still
+            # waiting on it (the new gate is open)
+            previous.set()
+
+    async def _startup(self) -> None:
+        self._reset_global_gate()
 
         if self.client is not None:
             self.headers = await self.client.headers_context()

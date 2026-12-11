@@ -9,6 +9,9 @@ the restart ended early and requests went out while Discord still had the
 account globally rate limited. The scheduled release used by
 _engage_global_cooldown already checked the generation; the in-request
 release did not.
+
+Requests already waiting on the old gate when it was replaced were never
+woken: nothing sets a gate once _startup() has replaced it.
 """
 
 from __future__ import annotations
@@ -28,12 +31,8 @@ def _global_429(retry_after: float) -> FakeResponse:
 
 
 def _restart(http) -> None:
-    # The global gate state a fresh _startup() creates
-    http._global_over = asyncio.Event()
-    http._global_over.set()
-    http._global_until = 0.0
-    http._global_holders = 0
-    http._global_generation += 1
+    # The global gate part of _startup() (the rest replaces the fake session)
+    http._reset_global_gate()
 
 
 @pytest.mark.asyncio
@@ -92,3 +91,26 @@ async def test_overlapping_global_cooldowns_reopen_only_after_the_longest():
         for task in (first, second):
             task.cancel()
         await asyncio.gather(first, second, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_requests_waiting_on_the_gate_across_a_restart_are_not_stranded():
+    http = make_http([(_global_429(0.3), 0), (FakeResponse(200), 0), (FakeResponse(200), 0)])
+    first = asyncio.create_task(http.request(Route('GET', '/first')))
+    waiting = None
+    try:
+        await asyncio.sleep(0.05)  # /first is sleeping out its global 429
+        waiting = asyncio.create_task(http.request(Route('GET', '/waiting')))
+        await asyncio.sleep(0.05)  # /waiting is parked on the closed gate
+        assert not waiting.done()
+
+        _restart(http)
+
+        await asyncio.wait_for(asyncio.gather(first, waiting), 2)
+        sent = [url.rsplit('/', 1)[-1] for _, url, _ in http._HTTPClient__session.requests]
+        assert sorted(sent) == ['first', 'first', 'waiting']
+    finally:
+        for task in (first, waiting):
+            if task is not None and not task.done():
+                task.cancel()
+        await asyncio.gather(*(t for t in (first, waiting) if t is not None), return_exceptions=True)

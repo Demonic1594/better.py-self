@@ -150,7 +150,8 @@ HTTP (``discord/http.py``, ``discord/tracking.py``, ``discord/client.py``)
     429 engages the global lock (released in a ``finally`` so a cancelled
     request cannot deadlock the client; every hold and release goes through
     ``_hold_global_cooldown`` / ``_release_global_cooldown``, which ignore a
-    release from before a restart), ``retry_after`` is sanitized
+    release from before a restart; ``_reset_global_gate`` sets the replaced
+    gate, so a request parked on it across a restart is not stranded), ``retry_after`` is sanitized
     (non-finite raises ``RateLimited``; strings coerce; negatives clamp),
     and the telemetry + dispatch sit right after the warning log line.
 
