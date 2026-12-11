@@ -70,6 +70,7 @@ def test_creating_a_socket_closes_the_previous_one():
     from discord.voice_state import VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     previous = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     conn.socket = previous
     calls = []
@@ -87,6 +88,7 @@ def _voice_state():
     from discord.voice_state import ConnectionFlowState, VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = ConnectionFlowState.set_guild_voice_state
     conn._state_event = asyncio.Event()
     conn._state_waiters = []
@@ -443,7 +445,11 @@ async def test_a_request_after_close_fails_at_once():
     started = loop.time()
     with pytest.raises(curl_requests.exceptions.SessionClosed):
         await http.request(Route('GET', '/users/@me'))
-    assert loop.time() - started < 0.5
+    # No retry was recorded, and the call returned before the shortest retry
+    # delay (1 second) could have passed. A tighter time bound fails on a busy
+    # CI runner when a garbage collection lands in the call.
+    assert not http._retry_events
+    assert loop.time() - started < 1.0
 
 
 # --- 7. Task loops --------------------------------------------------------------------

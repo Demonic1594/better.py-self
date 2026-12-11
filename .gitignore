@@ -16,6 +16,8 @@ docs/crowdin.py
 *.mo
 /.coverage
 *test.py
+# ...but not pytest's shared hooks file
+!tests/conftest.py
 backup/
 build/*
 dist/*

@@ -107,7 +107,7 @@ async def test_mention_rewarm(env):
 
 
 @pytest.mark.asyncio
-async def test_deque_eviction_keeps_index_consistent(env):
+async def test_cache_cap_evicts_oldest_first(env):
     client, state, guild, channel = await env()
     state.max_member_cache = 10000
     for i in range(1100):
@@ -115,7 +115,7 @@ async def test_deque_eviction_keeps_index_consistent(env):
     assert len(state._messages) == 1000
     assert state._get_message(2000) is None
     assert state._get_message(2000 + 1099) is not None
-    assert {m.id for m in state._messages} == set(state._messages_index)
+    assert [m.id for m in state._messages] == list(range(2100, 3100)), 'oldest first, oldest evicted'
 
 
 @pytest.mark.asyncio

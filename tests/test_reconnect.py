@@ -182,6 +182,7 @@ async def test_voice_handshake_retry_uses_the_jittered_backoff(monkeypatch):
         return None
 
     conn = voice_module.VoiceConnectionState.__new__(voice_module.VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = voice_module.ConnectionFlowState.got_both_voice_updates
     conn.endpoint = 'voice.example'
 

@@ -96,7 +96,7 @@ from .sticker import GuildSticker
 from .soundboard import SoundboardSound
 from .file import File
 from .audit_logs import AuditLogEntry
-from .object import Object
+from .object import OLDEST_OBJECT, Object
 from .profile import MemberProfile
 from .partial_emoji import PartialEmoji
 from .welcome_screen import *
@@ -370,13 +370,26 @@ class _EvictedIds:
 
     Evicted member ids are tracked so the ever-seen member count stays exact.
     A ``set`` of snowflakes costs ~70 B/id; sorted ``array('Q')`` runs cost
-    8 B/id. Eviction is batched, so each batch becomes one new sorted run and
-    runs are merged once there are more than ``MAX_RUNS`` of them.
+    8 B/id. Eviction is batched, so each batch becomes one new sorted run.
+
+    Runs are merged size-tiered, largest first (the invariant Timsort's run
+    stack and LSM size-tiered compaction keep): the two newest runs merge
+    while the older is at most ``MERGE_RATIO`` times the newer, re-checked
+    after every merge. Each id is then rewritten O(log n) times in total,
+    and the largest run only once the set has grown by about half. Merging every run once there were
+    more than ``MAX_RUNS`` rewrote the whole set every ninth batch, which
+    was quadratic overall (pauses of up to 0.3 s at a million ids).
+    ``MAX_RUNS`` stays as a cap on the number of runs a lookup scans.
     """
 
     __slots__ = ('_runs',)
 
     MAX_RUNS = 8
+    MERGE_RATIO = 2
+    # Up to this many ids, merge with sorted() (C timsort, ~4x faster than
+    # heapq.merge) at the cost of a temporary list of ints (~36 B/id); above
+    # it, stream with heapq.merge so a big merge doesn't spike memory
+    SORTED_MERGE_LIMIT = 1 << 16
 
     def __init__(self) -> None:
         self._runs: List[array] = []
@@ -403,13 +416,25 @@ class _EvictedIds:
             return False
         return self._find(value)[0] is not None
 
+    def _merge(self, first: array, second: array) -> array:
+        if len(first) + len(second) <= self.SORTED_MERGE_LIMIT:
+            merged = first + second
+            return array('Q', sorted(merged))
+        return array('Q', heapq.merge(first, second))
+
     def add_many(self, values: Iterable[int]) -> None:
         fresh = sorted({v for v in values if v not in self})
         if not fresh:
             return
-        self._runs.append(array('Q', fresh))
-        if len(self._runs) > self.MAX_RUNS:
-            self._runs = [array('Q', heapq.merge(*self._runs))]
+        runs = self._runs
+        runs.append(array('Q', fresh))
+        # Re-checked after every merge (Timsort's merge_collapse), so a merge
+        # can't leave the newest run larger than the one before it, which
+        # would make every later small batch rewrite it again
+        ratio = self.MERGE_RATIO
+        while len(runs) > 1 and (len(runs[-2]) <= len(runs[-1]) * ratio or len(runs) > self.MAX_RUNS):
+            last = runs.pop()
+            runs.append(self._merge(runs.pop(), last))
 
     def add(self, value: int) -> None:
         self.add_many((value,))
@@ -6583,6 +6608,7 @@ class Guild(Hashable):
         limit: Optional[int] = 100,
         before: Snowflake = MISSING,
         after: Snowflake = MISSING,
+        oldest_first: bool = MISSING,
     ) -> AsyncIterator[JoinRequest]:
         """Retrieves an :term:`asynchronous iterator` of the guild's :class:`JoinRequest`\\s.
 
@@ -6616,6 +6642,15 @@ class Guild(Hashable):
             Retrieve join requests before this join request.
         after: :class:`abc.Snowflake`
             Retrieve join requests after this join request.
+
+            .. versionchanged:: 2.3.6
+                With ``after``, join requests are returned oldest first unless
+                ``oldest_first`` is set to ``False``.
+        oldest_first: :class:`bool`
+            If set to ``True``, return join requests in oldest->newest order.
+            Defaults to ``True`` if ``after`` is specified, otherwise ``False``.
+
+            .. versionadded:: 2.3.6
 
         Raises
         -------
@@ -6664,10 +6699,24 @@ class Guild(Hashable):
 
             return data, after, limit
 
-        if after is not MISSING:
-            strategy, state_ = _after_strategy, after
+        if oldest_first is MISSING:
+            reverse = after is not MISSING
+        else:
+            reverse = oldest_first
+
+        predicate = None
+
+        if reverse:
+            # Without an ``after`` the oldest page has to be asked for explicitly:
+            # an unbounded request returns the newest page, and paging "after" it
+            # would end at once (the same OLDEST_OBJECT start the history iterators use)
+            strategy, state_ = _after_strategy, (after if after is not MISSING else OLDEST_OBJECT)
+            if before is not MISSING:
+                predicate = lambda r: int(r['id']) < before.id
         else:
             strategy, state_ = _before_strategy, before
+            if after is not MISSING:
+                predicate = lambda r: int(r['id']) > after.id
 
         while True:
             retrieve = 100 if limit is None else min(limit, 100)
@@ -6679,6 +6728,17 @@ class Guild(Hashable):
             # Terminate loop on next iteration; there's no data left after this
             if len(data) < 100:
                 limit = 0
+
+            if reverse:
+                data = data[::-1]
+            if predicate is not None:
+                kept = [raw for raw in data if predicate(raw)]
+                if len(kept) != len(data):
+                    # Pages run in id order, so once one crosses the other bound every
+                    # later page is out of range too: stop instead of paging through
+                    # the rest of the history just to filter it all out
+                    limit = 0
+                data = kept
 
             for raw_request in data:
                 yield JoinRequest(data=raw_request, state=state)

@@ -25,7 +25,7 @@ DEALINGS IN THE SOFTWARE.
 from __future__ import annotations
 
 import asyncio
-from collections import deque, OrderedDict
+from collections import OrderedDict
 import copy
 import datetime
 import functools
@@ -50,7 +50,8 @@ from typing import (
     TypeVar,
     Coroutine,
     Tuple,
-    Deque,
+    Iterable,
+    Iterator,
     Literal,
     overload,
     Sequence,
@@ -1440,6 +1441,78 @@ def _soundboard_sound_key(sound: SoundboardSound) -> Tuple[Any, ...]:
 _LISTENER_METHOD_NAMES: Dict[str, str] = {}
 
 
+class _MessageCache:
+    """The message cache behind :attr:`Client.cached_messages`.
+
+    Insertion-ordered (oldest first), bounded by ``maxlen`` and keyed by
+    message id. It replaces a ``deque`` plus an id-to-message index:
+
+    - Deleting a message was ``deque.remove()``, a scan that called
+      ``Message.__eq__`` on every older entry (about 70 us with 1,000 cached
+      messages, 8 ms with 100,000). Here it is a dict delete.
+    - Adding an id that is already cached (``THREAD_LIST_SYNC``'s
+      ``most_recent_messages``, ``Call.fetch_message``) appended a second
+      copy, and a delete removed only the first, so the deleted message
+      stayed in :attr:`Client.cached_messages`. The new copy now replaces the
+      old one as the newest entry.
+
+    The cost is about 40 bytes more per cached message (an ``OrderedDict``
+    node against a deque slot), about 40 KiB at the default 1,000.
+    """
+
+    __slots__ = ('_data', 'maxlen')
+
+    def __init__(self, messages: Iterable[Message] = (), maxlen: Optional[int] = None) -> None:
+        self._data: OrderedDict[int, Message] = OrderedDict()
+        self.maxlen: Optional[int] = maxlen
+        self.extend(messages)
+
+    def __len__(self) -> int:
+        return len(self._data)
+
+    def __bool__(self) -> bool:
+        return bool(self._data)
+
+    def __iter__(self) -> Iterator[Message]:
+        return iter(self._data.values())
+
+    def __reversed__(self) -> Iterator[Message]:
+        return reversed(self._data.values())
+
+    def __contains__(self, item: object) -> bool:
+        # Equality, as `in` on the deque was (Message compares by id)
+        return isinstance(item, Message) and item.id in self._data
+
+    def __repr__(self) -> str:
+        return f'<_MessageCache len={len(self._data)} maxlen={self.maxlen}>'
+
+    def append(self, message: Message) -> None:
+        data = self._data
+        message_id = message.id
+        if message_id in data:
+            del data[message_id]
+        data[message_id] = message
+        if self.maxlen is not None and len(data) > self.maxlen:
+            data.popitem(last=False)
+
+    def extend(self, messages: Iterable[Message]) -> None:
+        for message in messages:
+            self.append(message)
+
+    def get(self, message_id: int) -> Optional[Message]:
+        return self._data.get(message_id)
+
+    def discard(self, message: Message) -> None:
+        # Only the cached object itself: a stale copy with the same id must
+        # not delete the entry that replaced it
+        data = self._data
+        if data.get(message.id) is message:
+            del data[message.id]
+
+    def clear(self) -> None:
+        self._data.clear()
+
+
 class ConnectionState:
     # READY keys that are persisted and replayed. Everything else in a live
     # READY payload is account data — settings protos, connected accounts,
@@ -1686,10 +1759,9 @@ class ConnectionState:
         self._sessions: Dict[str, Session] = {}
 
         if self.max_messages is not None:
-            self._messages: Optional[Deque[Message]] = deque(maxlen=self.max_messages)
+            self._messages: Optional[_MessageCache] = _MessageCache(maxlen=self.max_messages)
         else:
-            self._messages: Optional[Deque[Message]] = None
-        self._messages_index: Dict[int, Message] = {}
+            self._messages: Optional[_MessageCache] = None
 
         self.experiments: Dict[int, UserExperiment] = {}
         self.guild_experiments: Dict[int, GuildExperiment] = {}
@@ -2274,7 +2346,7 @@ class ConnectionState:
         if msg_id is None:
             return None
         if self._messages:
-            message = self._messages_index.get(msg_id)
+            message = self._messages.get(msg_id)
             if message is not None:
                 return message
         # Call messages (keyed by message id) may live outside the main cache
@@ -2282,43 +2354,21 @@ class ConnectionState:
 
     def _add_message_to_cache(self, message: Message) -> None:
         messages = self._messages
-        if messages is None:
-            return
-        index = self._messages_index
-        if messages.maxlen is not None and len(messages) == messages.maxlen:
-            # The append is about to evict the oldest entry
-            oldest = messages[0]
-            if index.get(oldest.id) is oldest:
-                del index[oldest.id]
-        messages.append(message)
-        index[message.id] = message
+        if messages is not None:
+            messages.append(message)
 
     def _remove_message_from_cache(self, message: Message) -> None:
         messages = self._messages
         if messages is not None:
-            try:
-                messages.remove(message)
-            except ValueError:
-                pass  # the message may only live in the call cache
-        index = self._messages_index
-        if index.get(message.id) is message:
-            del index[message.id]
+            messages.discard(message)  # it may only live in the call cache
         self._call_message_cache.pop(message.id, None)
 
-    def _remove_messages_from_cache(self, found: List[Message], ids: Set[int]) -> None:
-        # Bulk form of _remove_message_from_cache: one pass over the deque
-        # instead of one O(n) deque.remove() per deleted message
+    def _remove_messages_from_cache(self, found: List[Message]) -> None:
         messages = self._messages
-        if messages is not None:
-            kept = [message for message in messages if message.id not in ids]
-            if len(kept) != len(messages):
-                messages.clear()  # in place: the deque object (and maxlen) stays the same
-                messages.extend(kept)
-        index = self._messages_index
         call_cache = self._call_message_cache
         for message in found:
-            if index.get(message.id) is message:
-                del index[message.id]
+            if messages is not None:
+                messages.discard(message)
             call_cache.pop(message.id, None)
 
     def _add_guild_from_data(self, data: GuildPayload) -> Guild:
@@ -3165,7 +3215,7 @@ class ConnectionState:
         self.dispatch('raw_bulk_message_delete', raw)
         if found_messages:
             self.dispatch('bulk_message_delete', found_messages)
-            self._remove_messages_from_cache(found_messages, raw.message_ids)
+            self._remove_messages_from_cache(found_messages)
 
     def _has_listener(self, *events: str) -> bool:
         # Checks whether any wait_for listener or event handler exists for the given events.
@@ -4599,10 +4649,7 @@ class ConnectionState:
 
         # Cleanup the message cache
         if self._messages is not None:
-            self._messages: Optional[Deque[Message]] = deque(
-                (msg for msg in self._messages if msg.guild != guild), maxlen=self.max_messages
-            )
-            self._messages_index = {msg.id: msg for msg in self._messages}
+            self._messages = _MessageCache((msg for msg in self._messages if msg.guild != guild), maxlen=self.max_messages)
 
         self._remove_guild(guild)
         self.dispatch('guild_remove', guild)

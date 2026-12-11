@@ -110,6 +110,7 @@ async def test_repeated_voice_hello_stops_the_old_keepalive(monkeypatch):
 async def test_cancelled_voice_disconnect_still_raises_after_cleanup():
     """C3-08: disconnect(wait=True) swallowed its own cancellation."""
     state = object.__new__(VoiceConnectionState)
+    state._teardowns = 0
     state.voice_client = MagicMock()
     state.ws = None
     state.socket = None

@@ -439,7 +439,9 @@ async def test_sustained_16_channel_spam_compressed():
     assert trips >= 8, trips
     events = http._throttle_events[SEND_ROUTE.key]
     assert len(events) == 64, 'throttle log must saturate at its bound'
-    assert http._global_over.is_set()
+    # A send that gives up on its last attempt leaves the gate closed for that
+    # 429's retry_after (0.06s, longer than the pause above): it must reopen then
+    await asyncio.wait_for(http._global_over.wait(), timeout=1.0)
     assert wall < 15, wall
     print(f'spam: {landed}/192 landed, {trips} shared 429s, log capped at 64, lock released, {wall:.1f}s')
 

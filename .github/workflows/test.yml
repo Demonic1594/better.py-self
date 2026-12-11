@@ -54,4 +54,6 @@ jobs:
         run: |
           ARGS=(-vs --cov=discord --cov-report term-missing:skip-covered)
           if [[ "${{ matrix.extras }}" != "test,speed" ]]; then ARGS+=(-m "not perf"); fi
+          # The tests that reach discord.com and Google run in one leg only
+          if [[ "${{ matrix.python-version }}" == "3.13" ]]; then ARGS+=(--run-network); fi
           PYTHONPATH="$(pwd)" pytest "${ARGS[@]}"

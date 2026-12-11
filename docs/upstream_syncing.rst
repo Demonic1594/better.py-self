@@ -55,10 +55,13 @@ Gateway and websocket (``discord/gateway.py``)
 Connection state (``discord/state.py``)
     The largest concentration of changes:
 
-    - O(1) message cache via ``_messages_index`` (helpers
-      ``_add_message_to_cache`` / ``_remove_message_from_cache``); all
-      appends must go through them. Bulk deletes use
-      ``_remove_messages_from_cache`` (one in-place pass over the deque).
+    - ``_messages`` is a ``_MessageCache`` (an id-keyed ``OrderedDict``
+      with a cap) instead of upstream's ``deque``: lookups and deletes are
+      O(1) and an id is cached once. Use the helpers
+      ``_add_message_to_cache`` / ``_remove_message_from_cache`` /
+      ``_remove_messages_from_cache``; ported upstream code that touches
+      ``_messages`` as a deque (``messages[0]``, ``deque(...)``,
+      ``.remove()``) needs adapting.
     - ``GuildSubscriptions``: once a tick task is past its delay it clears
       ``_task`` before flushing, so a concurrent ``_tick()`` schedules a new
       tick instead of cancelling the in-flight send; tick tasks are held by
@@ -148,7 +151,12 @@ HTTP (``discord/http.py``, ``discord/tracking.py``, ``discord/client.py``)
     ``on_http_throttle`` push event, both fed from the 429 handler.
     **Conflict points:** the entire 429 handling block — a shared-scope
     429 engages the global lock (released in a ``finally`` so a cancelled
-    request cannot deadlock the client), ``retry_after`` is sanitized
+    request cannot deadlock the client; every hold and release goes through
+    ``_hold_global_cooldown`` / ``_release_global_cooldown``, which ignore a
+    release from before a restart; ``_startup`` sets the gate that
+    ``_reset_global_gate`` replaced once the new session exists, so a request
+    parked on it across a restart is not stranded, and a request woken by a
+    failed startup calls ``startup()`` itself after the gate wait), ``retry_after`` is sanitized
     (non-finite raises ``RateLimited``; strings coerce; negatives clamp),
     and the telemetry + dispatch sit right after the warning log line.
 
@@ -181,7 +189,21 @@ Voice (``discord/voice_client.py``, ``discord/voice_media.py``, ``discord/opus.p
     disconnects and re-raises after its fifth failed handshake instead of
     reporting success; the RTP audio
     level is computed with ``array``/``math.sumprod``; ``Encoder.encode`` /
-    ``Decoder.decode`` return the ctypes buffers' bytes directly.
+    ``Decoder.decode`` return the ctypes buffers' bytes directly. A user
+    disconnect (``VoiceConnectionState.disconnect(abort_connect=True)``)
+    cancels and awaits the websocket poller as well as the connect
+    handshake; upstream and Rapptz/discord.py stop the poller only in
+    ``connect()`` and ``soft_disconnect()``. The handshake retries
+    ``CurlError`` as well as ``ConnectionClosed``, and the poller's resume and
+    moved-channel reconnects treat it as a failed reconnect (upstream catches only
+    ``ConnectionClosed``, which curl_cffi does not raise for a failed connect
+    or a dropped read). A timed-out poller reconnect is retried in
+    ``_reconnect_until_done`` instead of going back to ``poll_event()`` on the
+    closed socket, which read as a normal close and stopped the poller.
+    ``VoiceConnectionState._teardowns`` counts full teardowns (``disconnect()``
+    with cleanup); the handshake retry and ``_reconnect_until_done`` stop when
+    it changes, so a kick mid-reconnect does not rejoin (upstream retries the
+    handshake after a kick too).
 
 Interactions, nonces and chunk requests
     ``utils._generate_nonce`` fills the snowflake's low 22 bits from a
@@ -257,6 +279,18 @@ Persistence format
     read. ``_replay_snapshot`` releases each guild payload once replayed and
     yields every ``PERSISTENCE_REPLAY_SLICE`` seconds. Upstream has no
     persistence, so this does not conflict.
+
+Documentation toolchain (2026-12-11)
+    The ``docs`` extra pins Sphinx 8.1.3; upstream pins 4.4.0 with the
+    ``sphinxcontrib-*`` builders and an ``imghdr`` backport for 3.13. For 8.1,
+    ``docs/conf.py`` sets ``needs_sphinx = '7.2'`` and
+    ``toc_object_entries = False`` and loads ``namedtuple_defaults`` (enum
+    defaults in signatures keep their ``<Enum.member: value>`` repr), and
+    ``docs/_templates/layout.html`` sets ``data-content_root`` on ``<html>``,
+    takes the icon from ``favicon_url`` and no longer adds the
+    ``documentation_options`` script itself.
+    **Conflict points:** upstream edits to the ``docs`` extra, the top of
+    ``docs/conf.py`` and the head of ``layout.html``; keep ours.
 
 Extensions
     ``StringView.skip_ws`` / ``get_word`` are bounded index loops (same
@@ -593,6 +627,25 @@ Ported unmerged upstream PRs (2026-11-03)
     ``_display_name_style``/``_collectibles`` to the ``_update`` comparison;
     ``ClientUser.edit`` keeps ``avatar_decoration`` (deprecated) where #934
     removed it.
+
+Upstream sync (2026-12-11, dolfies ``f3301d9``)
+    Merged the five upstream commits after ``2ba64a9``. Ours won where we
+    already had a stronger version: the main gateway's handshake and
+    receive-timeout socket closes (``gateway.py``), the ``ws is None``
+    reconnect guards (``client.py``) and the info API timeout and fields
+    (``tracking.py``, #939). Taken from upstream: the voice RESUME fixes in
+    ``voice_state.py`` (no rejoin or voice-update wait on resume, a rejected
+    resume retries as an identify, ``ConnectionClosed`` handled on the
+    resume path and in the reconnect loop; here ``_poll_voice_ws`` already
+    caught, logged and disconnected on those, so these two catches only
+    change the log message) and ``gateway.py``
+    (``DiscordVoiceWebSocket`` closes a socket whose handshake failed,
+    bounded at 5 seconds here; RESUMED restores ``secret_key``), and
+    ``Guild.join_requests(oldest_first=...)``. Our deviations in
+    ``join_requests``: an oldest-first walk with no ``after`` starts at
+    ``OLDEST_OBJECT`` (upstream asks for the newest page and stops), and the
+    walk stops at the first page that crosses the other bound instead of
+    paging through the rest of the history to filter it out.
 
 Packaging (2026-12-11)
     ``pyproject.toml`` names the distribution ``better.py-self``; upstream's is

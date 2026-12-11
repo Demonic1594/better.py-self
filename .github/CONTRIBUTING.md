@@ -39,7 +39,7 @@ These match CI, and every pull request must pass them:
 
 - `ruff format --check && ruff check`, with ruff 0.12 (the version CI pins)
 - `PYRIGHT_PYTHON_FORCE_VERSION=1.1.394 pyright discord`, with 0 errors
-- `python -m pytest -q`. Tests must stay offline: no network, and no real tokens or IDs.
+- `python -m pytest -q`. Tests must stay offline: no network, and no real tokens or IDs. The two tests in `tests/test_info_retrieval.py` that check the version scraping against the live sites are marked `network` and skipped unless you pass `--run-network`; one CI leg runs them. CI measures coverage and fails below the `fail_under` floor in `pyproject.toml`; a `--cov` run of only a few test files will report that floor as missed, which is expected.
 - `cd docs && sphinx-build -b html -n -T -W --keep-going . _build`. Warnings are errors, so every reference must resolve.
 
 When a change touches caches, models or parsers, also run `python tests/memory_bench.py --members 50000` before and after the change, and put both numbers in the PR. For hot paths or persistence, run `python tools/stress_bench.py`.
