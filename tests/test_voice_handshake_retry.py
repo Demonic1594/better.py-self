@@ -330,9 +330,12 @@ async def test_a_kick_whose_close_wakes_the_handshake_first_is_not_retried():
 
     async def connect_websocket(resume: bool) -> Any:
         nonlocal kick
+        socket = _BlockingSocket()
         if kick is None:
             kick = asyncio.ensure_future(conn.disconnect())
-        return _BlockingSocket()
+        else:
+            socket.closed.set()  # a retry fails at once, so the joins assertion reports it
+        return socket
 
     async def handshake() -> None:
         await conn.ws.poll_event()

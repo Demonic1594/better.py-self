@@ -186,8 +186,8 @@ Voice (``discord/voice_client.py``, ``discord/voice_media.py``, ``discord/opus.p
     cancels and awaits the websocket poller as well as the connect
     handshake; upstream and Rapptz/discord.py stop the poller only in
     ``connect()`` and ``soft_disconnect()``. The handshake retries
-    ``CurlError`` as well as ``ConnectionClosed``, and so do the poller's
-    resume and moved-channel reconnects (upstream catches only
+    ``CurlError`` as well as ``ConnectionClosed``, and the poller's resume and
+    moved-channel reconnects treat it as a failed reconnect (upstream catches only
     ``ConnectionClosed``, which curl_cffi does not raise for a failed connect
     or a dropped read). A timed-out poller reconnect is retried in
     ``_reconnect_until_done`` instead of going back to ``poll_event()`` on the
