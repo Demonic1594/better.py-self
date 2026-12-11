@@ -107,6 +107,20 @@ for the full tuning guide):
   about 50 MB of DEBUG logs. Redaction works on a fixed list of key names, so
   still treat DEBUG logs as sensitive.
 
+**New in v2.3.6**
+
+- Voice is more reliable: a voice RESUME now completes (merged from
+  dolfies/discord.py-self), network errors during the voice handshake are
+  retried, the automatic reconnect keeps trying with backoff, and a disconnect
+  or kick is final instead of rejoining the channel.
+- Global rate limits stay correct when the client is closed and logged in
+  again, and requests that were waiting on one are sent once it restarts.
+- Deleting a message from the cache is constant time and duplicate cache
+  entries are gone. A guild that has evicted a million members spends about 5
+  seconds tracking their ids instead of 35 (or 150 in the worst case).
+- ``Guild.join_requests()`` takes ``oldest_first``, and with ``after`` yields
+  the oldest request first.
+
 **New in v2.3.5**
 
 - The advertised Chrome version matches the TLS fingerprint: the default
@@ -201,8 +215,8 @@ Installing
 **Python 3.10 or higher is required.**
 
 This fork is not published to PyPI. Install it from the
-repository, or from the `v2.3.5 release
-<https://github.com/Demonic1594/better.py-self/releases/tag/v2.3.5>`_
+repository, or from the `v2.3.6 release
+<https://github.com/Demonic1594/better.py-self/releases/tag/v2.3.6>`_
 wheel:
 
 .. code:: sh
@@ -211,7 +225,7 @@ wheel:
     python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git
 
     # From the release wheel
-    python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl
+    python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/v2.3.6/discord_py_self-2.3.6-py3-none-any.whl
 
 For voice support, add the ``[voice]`` extra:
 
@@ -250,7 +264,7 @@ Differences From Upstream
 --------------------------
 
 - The package still installs as ``discord`` (import ``discord`` as usual);
-  the distribution name on the v2.3.5 wheel is ``discord_py_self``.
+  the distribution name on the v2.3.6 wheel is ``discord_py_self``.
 - Upstream's ``selfcord.py`` renamed build (the ``renamed`` branch) is not
   carried by this fork; it was removed together with the destructive
   rename/publish workflows.

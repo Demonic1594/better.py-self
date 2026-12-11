@@ -11,10 +11,23 @@ Changelog
 This page keeps a detailed human friendly rendering of what's new and changed
 in specific versions.
 
-.. _vp2p3p6_unreleased:
+.. _vp2p3p7_unreleased:
 
 Unreleased
 -----------
+
+Nothing yet.
+
+.. _vp2p3p6:
+
+v2.3.6
+-------
+
+Voice and rate-limit reliability: the voice fixes from dolfies/discord.py-self
+are merged, a disconnect or kick now stays final, network errors during a voice
+handshake are retried, and global rate limits stay correct across a client
+restart. The message cache and evicted-member bookkeeping are faster, and the
+documentation builds with Sphinx 8.1.3.
 
 New Features
 ~~~~~~~~~~~~~
@@ -44,6 +57,11 @@ Fixes
 - A message added to the cache twice (from ``THREAD_LIST_SYNC``'s recent messages, or :meth:`PrivateCall.fetch_message`) was stored twice, and deleting it removed only one copy, so it stayed in :attr:`Client.cached_messages`. The cache now holds one entry per message id, with the newer copy replacing the older one.
 - A request that was waiting out a global rate limit while the client was closed and logged in again ended a global rate limit that began after the restart: when its own wait was over it reopened the new global lock, and requests went out while Discord still had the account rate limited. Each global rate limit now releases only the lock it closed.
 - Requests that were already waiting on a global rate limit when the client was closed and logged in again were never sent, because the restart replaced the lock they waited on. They are now sent once the client has started again. If that start failed, each of them starts the client again itself, and raises that start's error if it fails.
+
+Documentation
+~~~~~~~~~~~~~~
+
+- The documentation builds with Sphinx 8.1.3 instead of 4.4.0. The ``docs`` extra pins it and no longer lists the ``sphinxcontrib-*`` builders or the ``imghdr`` backport for Python 3.13, which Sphinx 8.1 brings in or no longer needs. Enum defaults in signatures still show as ``<Enum.member: value>``.
 
 .. _vp2p3p5:
 
