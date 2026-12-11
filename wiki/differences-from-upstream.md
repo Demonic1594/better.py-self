@@ -5,7 +5,7 @@ better.py-self tracks two upstream projects:
 - **[dolfies/discord.py-self](https://github.com/dolfies/discord.py-self)** is
   the parent. This fork merges it periodically, and on conflicts this fork's
   code wins, but meaningful upstream fixes are ported in. The last synced commit
-  is in `.github/LATEST_UPSTREAM_COMMIT.txt` (currently `2ba64a9`, which is also
+  is in `.github/LATEST_UPSTREAM_COMMIT.txt` (currently `f3301d9`, which is also
   upstream's latest).
 - **[Rapptz/discord.py](https://github.com/Rapptz/discord.py)** is the bot library both
   descend from. dolfies' fork last shared history with it in March 2022 and

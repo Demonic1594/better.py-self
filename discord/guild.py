@@ -6617,6 +6617,10 @@ class Guild(Hashable):
             Retrieve join requests before this join request.
         after: :class:`abc.Snowflake`
             Retrieve join requests after this join request.
+
+            .. versionchanged:: 2.3.6
+                With ``after``, join requests are returned oldest first unless
+                ``oldest_first`` is set to ``False``.
         oldest_first: :class:`bool`
             If set to ``True``, return join requests in oldest->newest order.
             Defaults to ``True`` if ``after`` is specified, otherwise ``False``.
