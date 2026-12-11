@@ -125,3 +125,42 @@ async def test_requests_waiting_on_the_gate_across_a_restart_are_not_stranded(mo
         if not waiting.done():
             waiting.cancel()
         await asyncio.gather(waiting, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_requests_woken_by_a_failed_restart_start_the_client_themselves(monkeypatch):
+    http = make_http([])
+    http._hold_global_cooldown(60.0)  # a global cooldown from before the restart
+    waiting = asyncio.create_task(http.request(Route('GET', '/waiting')))
+    try:
+        await asyncio.sleep(0.05)
+        assert not waiting.done()  # parked on the closed gate
+
+        http._HTTPClient__session = MISSING
+        http._started = False
+        new_session = FakeSession([(FakeResponse(200), 0)])
+        monkeypatch.setattr(http_module.requests, 'AsyncSession', lambda **kwargs: new_session)
+
+        calls = 0
+
+        async def headers_context():
+            nonlocal calls
+            calls += 1
+            await asyncio.sleep(0)
+            if calls == 1:
+                raise RuntimeError('info API unavailable')
+            return http.headers
+
+        http.client = SimpleNamespace(headers_context=headers_context)
+        http.headers.impersonate = 'chrome'
+        with pytest.raises(RuntimeError):
+            await http.startup()  # the restart fails, but still wakes the waiter
+
+        # The waiter must not touch the missing session: it starts the client again
+        await asyncio.wait_for(waiting, 2)
+        assert calls == 2
+        assert [url.rsplit('/', 1)[-1] for _, url, _ in new_session.requests] == ['waiting']
+    finally:
+        if not waiting.done():
+            waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)

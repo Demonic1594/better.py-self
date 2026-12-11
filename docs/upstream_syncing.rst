@@ -152,7 +152,8 @@ HTTP (``discord/http.py``, ``discord/tracking.py``, ``discord/client.py``)
     ``_hold_global_cooldown`` / ``_release_global_cooldown``, which ignore a
     release from before a restart; ``_startup`` sets the gate that
     ``_reset_global_gate`` replaced once the new session exists, so a request
-    parked on it across a restart is not stranded), ``retry_after`` is sanitized
+    parked on it across a restart is not stranded, and a request woken by a
+    failed startup calls ``startup()`` itself after the gate wait), ``retry_after`` is sanitized
     (non-finite raises ``RateLimited``; strings coerce; negatives clamp),
     and the telemetry + dispatch sit right after the warning log line.
 

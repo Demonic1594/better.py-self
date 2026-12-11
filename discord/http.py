@@ -1236,6 +1236,10 @@ class HTTPClient:
 
         if not self._global_over.is_set():
             await self._global_over.wait()
+            # A restart wakes these waiters even when its startup failed, and then
+            # there is no session yet: start it here (or raise the startup error)
+            if not self._started:
+                await self.startup()
 
         response: Optional[requests.Response] = None
         data: Optional[Union[Dict[str, Any], str]] = None
@@ -1248,6 +1252,8 @@ class HTTPClient:
                 # that another request engaged in the meantime
                 if not self._global_over.is_set():
                     await self._global_over.wait()
+                    if not self._started:
+                        await self.startup()
 
                 # On the last attempt, a retryable answer (429, 202, transient 5xx)
                 # raises at once: sleeping first would only delay the error
