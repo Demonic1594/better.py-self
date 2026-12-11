@@ -34,7 +34,7 @@ Fixes
 - A voice websocket whose IDENTIFY or RESUME failed was left open. It is now closed.
 - :meth:`VoiceClient.disconnect` (and ``move_to(None)``) did not stop the voice websocket poller. If the voice socket had just dropped, the poller woke from its reconnect delay, or finished its reconnect handshake, after the disconnect and joined the channel again. The disconnect now stops the poller first, and leaves the channel even if the poller's reconnect had not finished.
 - A network error while connecting to voice (a refused or timed-out connection to the voice server, or a connection dropped during the handshake) failed :meth:`abc.Connectable.connect` at once instead of being retried like a rejected handshake. With ``reconnect=True`` (the default) it is now retried up to five times. In the automatic reconnect after a dropped voice connection, the same error stopped reconnecting with an "unexpected error"; it now gives up only after those five attempts.
-- When an automatic voice reconnect timed out, the client stopped reconnecting altogether instead of trying again. It now keeps retrying with backoff until it reconnects, the reconnect is refused, or you disconnect.
+- When an automatic voice reconnect timed out, the client stopped reconnecting altogether instead of trying again. It now keeps retrying with backoff until it reconnects, the reconnect is refused, you disconnect, or you are disconnected from outside (for example kicked from the channel). Being kicked while the client was joining, or while it waited to reconnect, no longer makes it join the channel again.
 
 .. _vp2p3p5:
 

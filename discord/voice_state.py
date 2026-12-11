@@ -259,6 +259,10 @@ class VoiceConnectionState:
         self.dave_downgraded: bool = False
         self._state: ConnectionFlowState = ConnectionFlowState.disconnected
         self._expecting_disconnect: bool = False
+        # Counts full teardowns (disconnect() with cleanup), so a handshake or a
+        # reconnect in progress can tell it was disconnected from outside, for
+        # example kicked, and must not join the channel again
+        self._teardowns: int = 0
         self._connected = threading.Event()
         self._state_event = asyncio.Event()
         # Futures woken on every state change (see _wait_for_state)
@@ -625,6 +629,7 @@ class VoiceConnectionState:
     ) -> None:
         # Jittered, so many accounts recovering from the same voice outage don't retry in lockstep
         backoff = ExponentialBackoff()
+        teardowns = self._teardowns
         for i in range(5):
             _log.info('Starting voice handshake (connection attempt %d)...', i + 1)
 
@@ -646,6 +651,12 @@ class VoiceConnectionState:
                 # With curl_cffi a refused connect or a dropped read raises CurlError,
                 # not ConnectionClosed (upstream's aiohttp reports read errors as
                 # ConnectionClosed), so retry both
+                if self._teardowns != teardowns:
+                    # Disconnected from outside while connecting (kicked, or the
+                    # channel was deleted): the client has already been cleaned up,
+                    # so retrying would join the channel again on its own
+                    _log.info('The voice connection was closed while connecting. Not retrying.')
+                    raise
                 if reconnect and i < 4:
                     wait = backoff.delay()
                     _log.exception('Failed to connect to voice... Retrying in %ss...', wait)
@@ -727,6 +738,7 @@ class VoiceConnectionState:
 
             # Stop threads before we unlock waiters so they end properly
             if cleanup:
+                self._teardowns += 1
                 self._stop_socket_reader()
                 self.voice_client.stop()
 
@@ -1047,9 +1059,15 @@ class VoiceConnectionState:
     async def _reconnect_until_done(self, reconnect: bool, retry: float, backoff: ExponentialBackoff) -> bool:
         # Retries a timed-out reconnect here. Going back to poll_event() instead
         # polled the socket the teardown had just closed, whose 1000 close code
-        # then read as a normal disconnect and stopped the poller for good
+        # then read as a normal disconnect and stopped the poller for good.
+        # Stops once the connection is torn down from outside (kicked, or the
+        # channel deleted), because the client has been cleaned up by then
+        teardowns = self._teardowns
         while True:
             await asyncio.sleep(retry)
+            if self._teardowns != teardowns:
+                _log.info('The voice connection was closed while waiting to reconnect. Not reconnecting.')
+                return False
             await self.disconnect(cleanup=False)
 
             voice_state = self.self_voice_state or self
@@ -1063,6 +1081,9 @@ class VoiceConnectionState:
                     resume=False,
                 )
             except asyncio.TimeoutError:
+                if self._teardowns != teardowns:
+                    _log.info('The voice connection was closed while reconnecting. Not reconnecting.')
+                    return False
                 retry = backoff.delay()
                 _log.warning('Could not connect to voice... Retrying in %.2fs.', retry)
                 continue

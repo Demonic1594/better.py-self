@@ -574,6 +574,7 @@ async def test_voice_poller_logs_and_disconnects_on_unexpected_error(monkeypatch
     from discord.voice_state import ConnectionFlowState, VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = ConnectionFlowState.connected
     disconnects = []
 
@@ -884,6 +885,7 @@ async def test_voice_connect_fails_after_exhausting_retries(monkeypatch):
     from discord.voice_state import ConnectionFlowState, VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = ConnectionFlowState.got_both_voice_updates
     conn.endpoint = 'voice.example'
     attempts, disconnects = [], []

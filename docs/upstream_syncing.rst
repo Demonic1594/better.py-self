@@ -192,6 +192,10 @@ Voice (``discord/voice_client.py``, ``discord/voice_media.py``, ``discord/opus.p
     or a dropped read). A timed-out poller reconnect is retried in
     ``_reconnect_until_done`` instead of going back to ``poll_event()`` on the
     closed socket, which read as a normal close and stopped the poller.
+    ``VoiceConnectionState._teardowns`` counts full teardowns (``disconnect()``
+    with cleanup); the handshake retry and ``_reconnect_until_done`` stop when
+    it changes, so a kick mid-reconnect does not rejoin (upstream retries the
+    handshake after a kick too).
 
 Interactions, nonces and chunk requests
     ``utils._generate_nonce`` fills the snowflake's low 22 bits from a

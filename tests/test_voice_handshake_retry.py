@@ -10,6 +10,10 @@ and in the poller's reconnect it escaped the loop and ended the connection.
 Separately, when one of the poller's reconnects timed out it went back to
 polling the socket it had just closed, read its 1000 close code as a normal
 disconnect and stopped, although it meant to keep retrying.
+
+Retrying must still stop once the connection is torn down from outside
+(kicked, or the channel deleted), or the client would join the channel again
+after it has been cleaned up.
 """
 
 from __future__ import annotations
@@ -67,6 +71,7 @@ def _connection() -> VoiceConnectionState:
     conn._runner = None
     conn._disconnected = asyncio.Event()
     conn._expecting_disconnect = False
+    conn._teardowns = 0
     conn.ws = _Socket(ConnectionClosed(4000))  # type: ignore[assignment]
     conn.socket = None
     conn.timeout = 30.0
@@ -192,3 +197,103 @@ async def test_a_network_error_in_a_moved_reconnect_is_reported_as_failed():
     conn._connect_websocket = connect_websocket  # type: ignore[method-assign]
 
     assert await asyncio.wait_for(conn._potential_reconnect(), 2) is False
+
+
+@pytest.mark.asyncio
+async def test_a_kick_during_a_timed_out_reconnect_does_not_rejoin():
+    conn = _connection()
+    reconnects: List[bool] = []
+
+    async def connect(**kwargs: Any) -> None:
+        reconnects.append(kwargs['resume'])
+        # Kicked while rejoining: voice_state_update tears the connection down,
+        # then the wait for the voice server times out
+        await conn.disconnect()
+        raise asyncio.TimeoutError
+
+    conn._connect = connect  # type: ignore[method-assign]
+    await asyncio.wait_for(conn._poll_voice_ws(True), 2)
+
+    assert reconnects == [False], 'joined the channel again after being kicked'
+    assert conn.state is ConnectionFlowState.disconnected
+
+
+@pytest.mark.asyncio
+async def test_a_kick_while_waiting_to_reconnect_does_not_rejoin(monkeypatch):
+    conn = _connection()
+    reconnects: List[bool] = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(delay: float, *args: Any) -> None:
+        if delay == 0.01:  # the backoff wait before a reconnect
+            await conn.disconnect()
+        await real_sleep(0)
+
+    async def connect(**kwargs: Any) -> None:
+        reconnects.append(kwargs['resume'])
+
+    monkeypatch.setattr(voice_module.asyncio, 'sleep', sleep)
+    conn._connect = connect  # type: ignore[method-assign]
+
+    assert await asyncio.wait_for(conn._reconnect_until_done(True, 0.01, _Backoff()), 2) is False
+    assert reconnects == []
+
+
+@pytest.mark.asyncio
+async def test_a_kick_during_the_handshake_is_not_retried():
+    conn = _connection()
+    attempts: List[bool] = []
+
+    async def connect_websocket(resume: bool) -> Any:
+        attempts.append(resume)
+        # Kicked during the websocket phase: the socket closes and the client is cleaned up
+        await conn.disconnect()
+        raise ConnectionClosed(4014)
+
+    conn._connect_websocket = connect_websocket  # type: ignore[method-assign]
+
+    with pytest.raises(ConnectionClosed):
+        await asyncio.wait_for(
+            conn._inner_connect(reconnect=True, self_deaf=False, self_mute=False, self_video=False, resume=False), 2
+        )
+    assert attempts == [False], 'rejoined the channel after being kicked during the handshake'
+
+
+@pytest.mark.parametrize('error', [ConnectionClosed(4000), CurlError('Recv failure: Connection reset by peer')])
+@pytest.mark.asyncio
+async def test_a_failed_reconnect_gives_up_without_a_second_teardown(error):
+    conn = _connection()
+    disconnects: List[bool] = []
+    real_disconnect = conn.disconnect
+
+    async def disconnect(**kwargs: Any) -> None:
+        disconnects.append(kwargs.get('cleanup', True))
+        await real_disconnect(**kwargs)
+
+    async def connect(**kwargs: Any) -> None:
+        raise error
+
+    conn.disconnect = disconnect  # type: ignore[method-assign]
+    conn._connect = connect  # type: ignore[method-assign]
+
+    assert await asyncio.wait_for(conn._reconnect_until_done(True, 0.01, _Backoff()), 2) is False
+    assert disconnects == [False], 'gave up with an extra disconnect'
+
+
+@pytest.mark.asyncio
+async def test_a_user_disconnect_stops_a_reconnect_in_progress():
+    conn = _connection()
+    started = asyncio.Event()
+
+    async def connect(**kwargs: Any) -> None:
+        started.set()
+        await asyncio.sleep(3600)
+
+    conn._connect = connect  # type: ignore[method-assign]
+    runner = conn._runner = asyncio.ensure_future(conn._poll_voice_ws(True))
+    await asyncio.wait_for(started.wait(), 2)
+
+    await asyncio.wait_for(conn.disconnect(abort_connect=True), 2)
+
+    assert runner.cancelled()
+    assert conn.state is ConnectionFlowState.disconnected
