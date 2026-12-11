@@ -25,7 +25,7 @@ sys.path.append(os.path.abspath('extensions'))
 # -- General configuration ------------------------------------------------
 
 # If your documentation needs a minimal Sphinx version, state it here.
-# The theme reads the data-content_root attribute that Sphinx 7.2 added
+# layout.html uses the content_root variable that Sphinx 7.2 added
 needs_sphinx = '7.2'
 
 # Keep API objects out of the page contents, as before Sphinx 5.2
