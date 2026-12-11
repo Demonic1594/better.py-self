@@ -164,3 +164,43 @@ async def test_requests_woken_by_a_failed_restart_start_the_client_themselves(mo
         if not waiting.done():
             waiting.cancel()
         await asyncio.gather(waiting, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_a_retry_woken_by_a_failed_restart_starts_the_client_itself(monkeypatch):
+    # The same, for the gate wait before each retry (inside the bucket lock)
+    http = make_http([(_global_429(0.2), 0)])
+    request = asyncio.create_task(http.request(Route('GET', '/retried')))
+    try:
+        await asyncio.sleep(0.05)  # /retried is sleeping out its own global 429
+        http._hold_global_cooldown(60.0)  # another global cooldown begins meanwhile
+        await asyncio.sleep(0.3)
+        assert not request.done()  # its retry is parked on the closed gate
+
+        http._HTTPClient__session = MISSING
+        http._started = False
+        new_session = FakeSession([(FakeResponse(200), 0)])
+        monkeypatch.setattr(http_module.requests, 'AsyncSession', lambda **kwargs: new_session)
+
+        calls = 0
+
+        async def headers_context():
+            nonlocal calls
+            calls += 1
+            await asyncio.sleep(0)
+            if calls == 1:
+                raise RuntimeError('info API unavailable')
+            return http.headers
+
+        http.client = SimpleNamespace(headers_context=headers_context)
+        http.headers.impersonate = 'chrome'
+        with pytest.raises(RuntimeError):
+            await http.startup()
+
+        await asyncio.wait_for(request, 2)
+        assert calls == 2
+        assert [url.rsplit('/', 1)[-1] for _, url, _ in new_session.requests] == ['retried']
+    finally:
+        if not request.done():
+            request.cancel()
+        await asyncio.gather(request, return_exceptions=True)
