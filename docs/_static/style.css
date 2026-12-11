@@ -894,8 +894,8 @@ dl.field-list > dd {
   margin-left: 20px;
 }
 
-/* no disgusting background in the FAQ */
-div.topic {
+/* no disgusting background in the FAQ (newer docutils renders the contents box as nav) */
+div.topic, nav.contents, aside.topic {
   background-color: transparent;
   border: none;
 }
