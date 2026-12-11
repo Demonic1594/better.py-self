@@ -25,7 +25,11 @@ sys.path.append(os.path.abspath('extensions'))
 # -- General configuration ------------------------------------------------
 
 # If your documentation needs a minimal Sphinx version, state it here.
-# needs_sphinx = '1.0'
+# layout.html uses the content_root variable that Sphinx 7.2 added
+needs_sphinx = '7.2'
+
+# Keep API objects out of the page contents, as before Sphinx 5.2
+toc_object_entries = False
 
 # Add any Sphinx extension module names here, as strings. They can be
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
@@ -44,6 +48,7 @@ extensions = [
     'resourcelinks',
     'nitpick_file_ignorer',
     'colour_preview',
+    'namedtuple_defaults',
 ]
 
 autodoc_member_order = 'bysource'

@@ -280,6 +280,18 @@ Persistence format
     yields every ``PERSISTENCE_REPLAY_SLICE`` seconds. Upstream has no
     persistence, so this does not conflict.
 
+Documentation toolchain (2026-12-11)
+    The ``docs`` extra pins Sphinx 8.1.3; upstream pins 4.4.0 with the
+    ``sphinxcontrib-*`` builders and an ``imghdr`` backport for 3.13. For 8.1,
+    ``docs/conf.py`` sets ``needs_sphinx = '7.2'`` and
+    ``toc_object_entries = False`` and loads ``namedtuple_defaults`` (enum
+    defaults in signatures keep their ``<Enum.member: value>`` repr), and
+    ``docs/_templates/layout.html`` sets ``data-content_root`` on ``<html>``,
+    takes the icon from ``favicon_url`` and no longer adds the
+    ``documentation_options`` script itself.
+    **Conflict points:** upstream edits to the ``docs`` extra, the top of
+    ``docs/conf.py`` and the head of ``layout.html``; keep ours.
+
 Extensions
     ``StringView.skip_ws`` / ``get_word`` are bounded index loops (same
     ``str.isspace`` semantics); ``_Semaphore`` counts woken-but-not-resumed
