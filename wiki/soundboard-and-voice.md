@@ -71,6 +71,9 @@ await vc.disconnect()
 - **Disconnecting while connecting.** `vc.disconnect()` from another task
   during the handshake stops it, and the pending `connect()` raises
   `ClientException('Disconnected from voice while connecting.')`.
+- **Disconnecting during an automatic reconnect.** `vc.disconnect()` (or
+  `move_to(None)`) also stops a reconnect that is waiting or in progress, so
+  the account leaves the channel and stays out.
 - **Voice server changes.** When Discord moves the connection to another
   voice server, the old UDP socket is closed and the reader switches to the
   new one at once (it used to wait up to 30 seconds, which could time out IP
