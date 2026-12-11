@@ -1,0 +1,216 @@
+name: Publish releases
+
+# One press publishes both GitHub releases of a version:
+#   - master as vX.Y.Z (discord_py_self files), marked as the latest release
+#   - better-py-self as better-py-self-vX.Y.Z (better_py_self files), not latest
+# Each release builds the wheel and sdist from that branch, tags the branch's
+# current commit and uses that branch's notes file. Nothing is uploaded to PyPI.
+# A release whose tag already exists is skipped, so a run can be repeated after
+# a partial failure. Run it from Actions > Publish releases > Run workflow, on
+# master. "Dry run" builds and checks everything and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without the "v" (e.g. 2.3.6). Leave empty to use discord.__version__ on master.'
+        required: false
+        type: string
+        default: ''
+      delete_merged_branches:
+        description: 'Also delete branches whose pull request was merged and that are fully merged into master or better-py-self.'
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Dry run: build and check, but create no tag or release and delete no branch.'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Only master is reviewed: a run from another branch must not tag or publish
+    if: github.repository == 'Demonic1594/better.py-self' && github.ref == 'refs/heads/master'
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Pick the version
+        id: pick
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          version="$INPUT_VERSION"
+          if [ -z "$version" ]; then
+            version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" discord/__init__.py)
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([ab]|rc)?[0-9]*$ ]]; then
+            echo "::error::'$version' is not a version like 2.3.6"; exit 1
+          fi
+          echo "Releasing $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write  # create the tag and the release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - branch: master
+            tag_prefix: v
+            dist: discord_py_self
+            title_prefix: v
+            latest: 'true'
+          - branch: better-py-self
+            tag_prefix: better-py-self-v
+            dist: better_py_self
+            title_prefix: better.py-self v
+            latest: 'false'
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      BRANCH: ${{ matrix.branch }}
+      TAG: ${{ matrix.tag_prefix }}${{ needs.version.outputs.version }}
+      DIST: ${{ matrix.dist }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    name: release (${{ matrix.branch }})
+    steps:
+      - name: Checkout ${{ matrix.branch }}
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.branch }}
+          # Keep the write token out of .git/config, where the build could read it
+          persist-credentials: false
+
+      - name: Check the version and notes
+        run: |
+          echo "SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          code_version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" discord/__init__.py)
+          if [ "$code_version" != "$VERSION" ]; then
+            echo "::error::discord.__version__ on $BRANCH is '$code_version', not '$VERSION'"; exit 1
+          fi
+          if [ ! -s ".github/release-notes/$TAG.md" ]; then
+            echo "::error::.github/release-notes/$TAG.md is missing or empty on $BRANCH"; exit 1
+          fi
+
+      - name: Check whether the release exists
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 404 means there is no such tag; any other failure stops the run.
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/tmp/tag-check; then
+            echo "::notice::Tag $TAG already exists, so $BRANCH is skipped"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 404' /tmp/tag-check; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          else
+            cat /tmp/tag-check; echo "::error::Could not check whether tag $TAG exists"; exit 1
+          fi
+
+      - name: Set up CPython
+        if: steps.exists.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+
+      - name: Build distributions
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+          ls -l dist
+          test -f "dist/$DIST-$VERSION-py3-none-any.whl"
+          test -f "dist/$DIST-$VERSION.tar.gz"
+
+      - name: Check the wheel installs
+        if: steps.exists.outputs.skip != 'true'
+        run: |
+          python -m venv /tmp/check
+          /tmp/check/bin/pip install --quiet "dist/$DIST-$VERSION-py3-none-any.whl"
+          cd /tmp
+          installed=$(/tmp/check/bin/python -I -c 'import discord; print(discord.__version__)')
+          if [ "$installed" != "$VERSION" ]; then
+            echo "::error::The wheel installs discord $installed, not $VERSION"; exit 1
+          fi
+          /tmp/check/bin/python -I -m discord -v
+
+      - name: Create the tag and the release
+        if: steps.exists.outputs.skip != 'true'
+        env:
+          # Only this step gets the token; the build above runs third-party build backends
+          GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ matrix.title_prefix }}${{ needs.version.outputs.version }}
+          LATEST: ${{ matrix.latest }}
+        run: |
+          if [ "$DRY_RUN" = 'true' ]; then
+            echo "::notice::Dry run: would create release $TAG ('$TITLE') on $BRANCH at $SHA, latest=$LATEST, with $DIST-$VERSION files"
+            exit 0
+          fi
+          gh release create "$TAG" \
+            "dist/$DIST-$VERSION-py3-none-any.whl" \
+            "dist/$DIST-$VERSION.tar.gz" \
+            --target "$SHA" \
+            --title "$TITLE" \
+            --notes-file ".github/release-notes/$TAG.md" \
+            --latest="$LATEST"
+          echo "::notice::Published $TAG: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG"
+
+  delete-merged-branches:
+    needs: release
+    # Runs after both releases, and only when asked
+    if: inputs.delete_merged_branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # delete branches
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run }}
+    steps:
+      - name: Delete merged pull request branches
+        run: |
+          set -euo pipefail
+          keep='^(master|better-py-self)$'
+          # Branches in this repository that were the head of a merged pull request
+          merged=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=100" \
+            --jq ".[] | select(.merged_at != null and .head.repo.full_name == \"$GITHUB_REPOSITORY\") | .head.ref" | sort -u)
+          open=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq '.[].head.ref' | sort -u)
+          branches=$(gh api --paginate "repos/$GITHUB_REPOSITORY/branches?per_page=100" --jq '.[].name' | sort -u)
+          deleted=0
+          for b in $(comm -12 <(echo "$branches") <(echo "$merged")); do
+            if [[ "$b" =~ $keep ]]; then continue; fi
+            if grep -qxF "$b" <<<"$open"; then echo "Keep $b: it has an open pull request"; continue; fi
+            # Fully merged: the branch has no commit that master or better-py-self lacks
+            contained=no
+            for base in master better-py-self; do
+              ahead=$(gh api "repos/$GITHUB_REPOSITORY/compare/$base...$b" --jq .ahead_by 2>/dev/null || echo x)
+              if [ "$ahead" = 0 ]; then contained=$base; break; fi
+            done
+            if [ "$contained" = no ]; then echo "Keep $b: it has commits that are not merged"; continue; fi
+            if [ "$DRY_RUN" = 'true' ]; then
+              echo "Dry run: would delete $b (merged into $contained)"
+            else
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$b" --silent
+              echo "Deleted $b (merged into $contained)"
+            fi
+            deleted=$((deleted + 1))
+          done
+          echo "::notice::$deleted merged branches $([ "$DRY_RUN" = 'true' ] && echo 'would be' || echo 'were') deleted"

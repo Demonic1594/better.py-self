@@ -457,3 +457,13 @@ Follow the v2.3.0 to v2.3.3 release commits:
    - Create the GitHub release with the tag `vX.Y.Z` on the merge commit, and
      attach the wheel and the sdist. The README's install command points at
      the wheel's release URL, so it works from the moment the release exists.
+   - To publish this release and the `better-py-self` one in one go, run
+     **Actions > Publish releases > Run workflow** on `master`
+     ([`publish-releases.yml`](../.github/workflows/publish-releases.yml)).
+     It does the three steps above for both branches: `vX.Y.Z` from `master`
+     (marked latest) and `better-py-self-vX.Y.Z` from `better-py-self` (not
+     latest). Leave the version empty to use `discord.__version__` on
+     `master`; tick **Dry run** to build and check without publishing, and
+     **delete merged branches** to remove branches whose pull request was
+     merged. A release whose tag already exists is skipped, so a failed run
+     can be repeated. Nothing is uploaded to PyPI.
