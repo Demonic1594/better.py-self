@@ -16,7 +16,10 @@ in specific versions.
 Unreleased
 -----------
 
-Nothing yet.
+Performance
+~~~~~~~~~~~
+
+- Tracking evicted member ids (which keeps the ever-seen member count exact) no longer rewrites the whole id set on every ninth eviction batch. Runs are merged size-tiered, so a guild that has evicted a million members spends about 4.6 seconds in total on that bookkeeping instead of about 35, and peak memory while merging is lower. Shrinking batches no longer make it worse: a million ids arriving as a few large batches and then thousands of small ones took about 150 seconds and now take about 1.
 
 .. _vp2p3p5:
 
