@@ -930,20 +930,29 @@ class HTTPClient:
         Used when the request that got a global 429 gives up instead of waiting:
         the other requests must still wait out the cooldown.
         """
+        generation = self._hold_global_cooldown(retry_after)
+        self.loop.call_later(retry_after, self._release_global_cooldown, generation)
+
+    def _hold_global_cooldown(self, retry_after: float) -> int:
+        """Closes the global gate until ``retry_after`` from now; returns the
+        generation to pass to :meth:`_release_global_cooldown`."""
         self._global_over.clear()
         self._global_holders += 1
         self._global_until = max(self._global_until, self.loop.time() + retry_after)
-        generation = self._global_generation
+        return self._global_generation
 
-        def release() -> None:
-            if self._global_generation != generation:
-                return  # the client restarted: this cooldown's gate no longer exists
-            self._global_holders -= 1
-            if self._global_holders <= 0 or self.loop.time() >= self._global_until:
-                self._global_over.set()
-                _log.debug('Global rate limit is now over.')
-
-        self.loop.call_later(retry_after, release)
+    def _release_global_cooldown(self, generation: int) -> None:
+        # With overlapping cooldowns, only the expiry of the longest one (or the
+        # departure of the last holder) reopens the gate
+        if self._global_generation != generation:
+            # The client restarted (_startup) since this cooldown began: its gate
+            # and holder count were replaced, and releasing would reopen the new
+            # gate while a newer cooldown still holds it
+            return
+        self._global_holders -= 1
+        if self._global_holders <= 0 or self.loop.time() >= self._global_until:
+            self._global_over.set()
+            _log.debug('Global rate limit is now over.')
 
     def _record_retry(self, route_key: str, reason: str, tries: int) -> float:
         """Records and logs a transport-level retry; returns the delay to sleep."""
@@ -1481,11 +1490,10 @@ class HTTPClient:
                         )
 
                         # Check if it's a global rate limit
+                        global_generation = 0
                         if is_global:
                             _log.warning('Global rate limit has been hit. Retrying in %.2f seconds.', retry_after)
-                            self._global_over.clear()
-                            self._global_holders += 1
-                            self._global_until = max(self._global_until, self.loop.time() + retry_after)
+                            global_generation = self._hold_global_cooldown(retry_after)
 
                         if is_cloudflare:
                             _log.warning('Cloudflare rate limit has been hit. Retrying in %.2f seconds.', retry_after)
@@ -1493,17 +1501,13 @@ class HTTPClient:
                         try:
                             await asyncio.sleep(retry_after)
                         finally:
-                            # Release the global lock once the cooldown passes.
-                            # With overlapping cooldowns, only the expiry of the
-                            # longest one (or the departure of the last holder)
-                            # reopens the gate — and this must also run on
-                            # cancellation, or a cancelled request would leave
-                            # the lock cleared forever, deadlocking the client.
+                            # Release the global lock once the cooldown passes. This
+                            # must also run on cancellation, or a cancelled request
+                            # would leave the lock cleared forever, deadlocking the
+                            # client. A request that began its cooldown before a
+                            # restart releases nothing (see _release_global_cooldown)
                             if is_global:
-                                self._global_holders -= 1
-                                if self._global_holders <= 0 or self.loop.time() >= self._global_until:
-                                    self._global_over.set()
-                                    _log.debug('Global rate limit is now over.')
+                                self._release_global_cooldown(global_generation)
                         _log.debug('Done sleeping for the rate limit. Retrying...')
 
                         continue
