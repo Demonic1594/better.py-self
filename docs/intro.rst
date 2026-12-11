@@ -26,10 +26,14 @@ This fork is not published to PyPI: ``pip install discord.py-self`` installs the
 upstream library instead. Its distribution is named ``better.py-self`` (releases
 up to v2.3.5 used upstream's name), and you still ``import discord``.
 
-If upstream discord.py-self is installed, uninstall it first with
-``python3 -m pip uninstall discord.py-self``. Both install the same ``discord``
-package, so pip would keep both, and uninstalling either one later deletes the
-files the other needs. ``python3 -m discord -v`` warns when both are installed.
+If discord.py-self is installed (upstream, or this fork up to v2.3.5),
+uninstall it first with ``python3 -m pip uninstall discord.py-self``. Both
+install the same ``discord`` package, so pip would keep both, and uninstalling
+either one later deletes the files the other needs. ``python3 -m discord -v``
+warns when both are installed, and labels the library ``discord.py-self``
+instead of ``better.py-self`` when the files on disk are upstream's. A package
+that depends on ``discord.py-self`` pulls upstream from PyPI over this fork's
+files, and ``pip install better.py-self`` does not install this fork either.
 
 Install it from the repository: ::
 

@@ -214,11 +214,16 @@ wheel:
     python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl
 
 The distribution is named ``better.py-self`` (releases up to v2.3.5 used
-upstream's name, ``discord.py-self``); you still ``import discord``. If upstream
-discord.py-self is installed, uninstall it first with
+upstream's name, ``discord.py-self``); you still ``import discord``. If
+discord.py-self is installed (upstream, or this fork up to v2.3.5), uninstall
+it first with
 ``python3 -m pip uninstall discord.py-self``. Both install the same ``discord``
 package, so pip would keep both, and uninstalling either one later deletes the
-files the other needs. ``python3 -m discord -v`` warns when both are installed.
+files the other needs. ``python3 -m discord -v`` warns when both are
+installed, and labels the library ``discord.py-self`` instead of
+``better.py-self`` when the files on disk are upstream's. A package that depends on ``discord.py-self`` pulls
+upstream from PyPI over this fork's files. ``pip install better.py-self``
+does not install this fork either: it is not on PyPI.
 
 For voice support, add the ``[voice]`` extra:
 

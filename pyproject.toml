@@ -3,9 +3,9 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-# Not upstream's name: pip would treat this fork and upstream as one project,
-# so `pip install -U discord.py-self` could swap one for the other. Both still
-# install the `discord` import package (see docs/intro.rst on switching)
+# Not upstream's name, so pip lists this fork as its own project and it can be
+# published under its own name. Both still install the `discord` import
+# package, which pip does not detect (see docs/intro.rst on switching)
 name = "better.py-self"
 description = "A Python wrapper for the Discord user API"
 readme = { file = "README.rst", content-type = "text/x-rst" }

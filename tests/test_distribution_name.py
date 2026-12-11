@@ -62,7 +62,7 @@ def test_version_warns_when_upstream_is_installed_too(monkeypatch, capsys):
     _fake_versions(monkeypatch, {'better.py-self': '2.3.6', 'discord.py-self': '2.2.0'})
     cli.show_version()
     out = capsys.readouterr().out
-    assert 'warning: better.py-self and upstream discord.py-self are both installed' in out
+    assert 'warning: better.py-self and discord.py-self are both installed' in out
 
 
 @pytest.mark.skipif(tomllib is None, reason='tomllib needs Python 3.11')

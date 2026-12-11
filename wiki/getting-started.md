@@ -13,7 +13,7 @@ most people make in their first hour.
 ## Install
 
 ```sh
-python3 -m pip install -U "discord.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
 ```
 
 Python 3.10 or newer. The package imports as `discord`. It is not on PyPI:

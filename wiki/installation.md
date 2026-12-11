@@ -11,16 +11,21 @@ quirks that trip people up.
 |---|---|
 | **Python** | 3.10, 3.11, 3.12, 3.13 or 3.14 (`requires-python = ">=3.10"`). CI tests all five. |
 | **Operating systems** | Linux, macOS and Windows. Nothing in the library is platform-specific except voice (libopus, ffmpeg) and a few small details listed [below](#platform-notes). |
-| **Distribution name** | `discord.py-self` (the wheel file is `discord_py_self-2.3.5-py3-none-any.whl`). |
+| **Distribution name** | `better.py-self` (wheel files `better_py_self-<version>-py3-none-any.whl`). Releases up to v2.3.5 used upstream's name, `discord.py-self` (`discord_py_self-2.3.5-py3-none-any.whl`). |
 | **Import name** | `discord`, as in upstream. |
 | **Where to get it** | This repository or its [GitHub releases](https://github.com/Demonic1594/better.py-self/releases). It is **not on PyPI**. |
 
 > **Gotcha: `pip install discord.py-self` installs upstream, not this fork.**
-> This fork keeps upstream's distribution name so it is a true drop-in, but it
-> is not published to PyPI. A plain `pip install discord.py-self` (or a
-> dependency that requires `discord.py-self`) pulls dolfies' package from PyPI
-> and replaces this one. Always install from the repository URL or the release
-> wheel, and pin it the same way in your requirements file.
+> This fork is not published to PyPI under either name: `pip install
+> better.py-self` does not install it either. Its distribution is named
+> `better.py-self`, but it installs the same top-level `discord` package as
+> upstream, and pip does not notice that. So if `discord.py-self` is installed
+> (upstream, or this fork up to v2.3.5), uninstall it first: otherwise pip keeps
+> both, and uninstalling either one later deletes the files. A dependency that
+> requires `discord.py-self` likewise pulls dolfies' package from PyPI over
+> this one. Always install from the repository URL or a release wheel, and pin
+> it the same way in your requirements file (`better.py-self @ ...`; pip rejects
+> the old name for versions after v2.3.5).
 
 ## Installing
 
@@ -61,10 +66,10 @@ Extras go in square brackets after the distribution name, with a
 
 ```sh
 # Voice
-python3 -m pip install -U "discord.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
+python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
 
 # Speed (recommended)
-python3 -m pip install -U "discord.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
 
 # Both, from the release wheel
 python3 -m pip install -U "discord.py-self[voice,speed] @ https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl"
@@ -101,7 +106,7 @@ other projects:
 python3 -m venv .venv
 . .venv/bin/activate              # Windows: .venv\Scripts\activate
 python -m pip install -U pip
-python -m pip install -U "discord.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+python -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
 ```
 
 ### Replacing another discord library
@@ -109,7 +114,7 @@ python -m pip install -U "discord.py-self[speed] @ git+https://github.com/Demoni
 These packages all install a top-level `discord` package, so only one of
 them can be installed in an environment at a time:
 
-- `discord.py-self` from PyPI (dolfies' upstream)
+- `discord.py-self`: dolfies' upstream from PyPI, or this fork up to v2.3.5
 - `discord.py` (Rapptz's bot library)
 - `py-cord`
 
@@ -119,7 +124,7 @@ first:
 
 ```sh
 python3 -m pip uninstall -y discord.py discord.py-self py-cord
-python3 -m pip install -U "discord.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
 ```
 
 To use a bot library and this one side by side, give each its own virtual
@@ -137,7 +142,7 @@ browser it impersonates), aiohttp, davey, and the operating system:
 
 ```text
 - Python v3.13.18-final
-- discord.py-self v2.3.5-final
+- better.py-self v2.3.5-final
     - discord-protos v1.2.419
 - curl_cffi v0.17.0 (curl vlibcurl/8.23.0-IMPERSONATE ... impersonating chrome152)
 - aiohttp v3.14.5
@@ -343,7 +348,8 @@ Consequences:
 | `ModuleNotFoundError: No module named 'curl_cffi'` (or `yarl`, `discord_protos`) | Installed with `--no-deps`, or into another Python. Reinstall without `--no-deps`, with `python -m pip` for the Python you run. |
 | `ModuleNotFoundError: No module named 'audioop'` on 3.13+ | `audioop-lts` is missing: `pip install audioop-lts`. |
 | `AttributeError` on something the docs say exists | Another `discord` package is installed over this one. Uninstall all of them and reinstall (see [above](#replacing-another-discord-library)). |
-| `python -m discord -v` shows `discord.py-self v2.0.x` or another old version | pip resolved upstream from PyPI. Reinstall from this repository's URL. |
+| `python -m discord -v` shows `discord.py-self v...` instead of `better.py-self v...` | Upstream's files (or this fork up to v2.3.5) are the ones installed; pip may have resolved upstream from PyPI. Uninstall `discord.py-self` and reinstall from this repository's URL. |
+| `python -m discord -v` warns that both are installed | `better.py-self` and `discord.py-self` share the `discord` files. Uninstall both, then reinstall this fork. |
 | `RuntimeError: PyNaCl library needed in order to use voice` | Install the `voice` extra. |
 | `discord.opus.OpusNotLoaded` | libopus isn't installed or wasn't found; install it or call `discord.opus.load_opus()`. |
 | `ClientException: ffmpeg was not found.` | Install ffmpeg or pass `executable='/path/to/ffmpeg'`. |

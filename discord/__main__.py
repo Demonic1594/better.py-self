@@ -66,7 +66,7 @@ def show_version() -> None:
             entries.append(f'    - {name} metadata: v{version}')
     if len(installed) > 1:
         entries.append(
-            '    - warning: better.py-self and upstream discord.py-self are both installed. Both provide the '
+            '    - warning: better.py-self and discord.py-self are both installed. Both provide the '
             'discord package, so the files are whichever was installed last, and uninstalling either one deletes them'
         )
 
