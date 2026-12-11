@@ -594,6 +594,25 @@ Ported unmerged upstream PRs (2026-11-03)
     ``ClientUser.edit`` keeps ``avatar_decoration`` (deprecated) where #934
     removed it.
 
+Upstream sync (2026-12-11, dolfies ``f3301d9``)
+    Merged the five upstream commits after ``2ba64a9``. Ours won where we
+    already had a stronger version: the main gateway's handshake and
+    receive-timeout socket closes (``gateway.py``), the ``ws is None``
+    reconnect guards (``client.py``) and the info API timeout and fields
+    (``tracking.py``, #939). Taken from upstream: the voice RESUME fixes in
+    ``voice_state.py`` (no rejoin or voice-update wait on resume, a rejected
+    resume retries as an identify, ``ConnectionClosed`` handled on the
+    resume path and in the reconnect loop; here ``_poll_voice_ws`` already
+    caught, logged and disconnected on those, so these two catches only
+    change the log message) and ``gateway.py``
+    (``DiscordVoiceWebSocket`` closes a socket whose handshake failed,
+    bounded at 5 seconds here; RESUMED restores ``secret_key``), and
+    ``Guild.join_requests(oldest_first=...)``. Our deviations in
+    ``join_requests``: an oldest-first walk with no ``after`` starts at
+    ``OLDEST_OBJECT`` (upstream asks for the newest page and stops), and the
+    walk stops at the first page that crosses the other bound instead of
+    paging through the rest of the history to filter it out.
+
 Post-merge checklist
 ---------------------
 
