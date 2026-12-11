@@ -329,8 +329,10 @@ Consequences:
 
 - **Read the [changelog](../docs/whats_new.rst)** for the versions you skip.
   Behaviour changes are listed separately from fixes.
-- **Reinstall rather than mix.** `pip install -U` with the new URL replaces the
-  old version cleanly.
+- **Reinstall rather than mix.** `pip install -U` with the new URL replaces an
+  older `better.py-self` cleanly. Coming from v2.3.5 or older (distribution
+  `discord.py-self`), run `python3 -m pip uninstall discord.py-self` first,
+  as described above: pip does not replace one name with the other.
 - **Persistence snapshots** made by an older version are checked when they are
   loaded; see [Persistence](persistence.md) for what happens when the format
   changes.

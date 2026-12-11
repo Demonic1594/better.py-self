@@ -262,8 +262,10 @@ Please note that on Linux installing voice you must install the following packag
 Differences From Upstream
 --------------------------
 
-- The package still installs as ``discord`` (import ``discord`` as usual);
-  the distribution name on the v2.3.5 wheel is ``discord_py_self``.
+- The package still installs as ``discord`` (import ``discord`` as usual),
+  but the distribution is named ``better.py-self`` (the v2.3.5 wheel still
+  used ``discord_py_self``). A package that requires ``discord.py-self`` is
+  not satisfied by this fork.
 - Upstream's ``selfcord.py`` renamed build (the ``renamed`` branch) is not
   carried by this fork; it was removed together with the destructive
   rename/publish workflows.
