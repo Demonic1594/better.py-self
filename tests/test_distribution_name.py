@@ -74,3 +74,15 @@ def test_release_workflow_builds_the_distribution_named_in_pyproject():
     workflow = (ROOT / '.github' / 'workflows' / 'release.yml').read_text(encoding='utf-8')
     files = set(re.findall(r'dist/([a-z_]+)-\$VERSION', workflow))
     assert files == {prefix}
+
+
+def test_library_title_is_this_forks_name():
+    assert discord.__title__ == 'better.py-self'
+
+
+def test_cli_help_names_this_fork(monkeypatch, capsys):
+    monkeypatch.setattr(sys, 'argv', ['discord', '--help'])
+    with pytest.raises(SystemExit):
+        cli.parse_args()
+    out = capsys.readouterr().out
+    assert 'Tools for helping with better.py-self' in out

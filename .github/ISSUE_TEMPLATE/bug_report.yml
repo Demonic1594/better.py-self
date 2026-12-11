@@ -52,7 +52,7 @@ body:
       description: >
         Let's make sure this issue is valid! **Opening multiple issues without looking over the checklist properly will result in a ban.**
       options:
-        - label: I have confirmed I am using unmodified discord.py-self and not the upstream discord.py.
+        - label: I have confirmed I am using unmodified better.py-self and not upstream discord.py-self or discord.py.
           required: true
         - label: I am using a user token (and it isn't visible in the code).
           required: true

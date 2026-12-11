@@ -90,7 +90,7 @@ class Recorder:
 def _report(rec: Recorder, client: discord.Client, elapsed: float, rss: List[float], profile: Any, stats: Any) -> str:
     out = io.StringIO()
     w = out.write
-    w(f'discord.py-self {discord.__version__} | Python {sys.version.split()[0]} | {sys.platform}\n')
+    w(f'better.py-self {discord.__version__} | Python {sys.version.split()[0]} | {sys.platform}\n')
     w(f'orjson: {"yes" if utils.HAS_ORJSON else "no"} | eager_dispatch: {client._eager_dispatch}\n')
     w(f'duration: {elapsed:.0f}s | guilds: {len(client.guilds)}\n\n')
 

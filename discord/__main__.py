@@ -363,7 +363,7 @@ def add_newcog_args(subparser: argparse._SubParsersAction[argparse.ArgumentParse
 
 
 def parse_args() -> Tuple[argparse.ArgumentParser, argparse.Namespace]:
-    parser = argparse.ArgumentParser(prog='discord', description='Tools for helping with discord.py-self')
+    parser = argparse.ArgumentParser(prog='discord', description='Tools for helping with better.py-self')
     parser.add_argument('-v', '--version', action='store_true', help='shows the library version')
     parser.set_defaults(func=core)
 
