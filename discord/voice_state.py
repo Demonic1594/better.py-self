@@ -663,6 +663,9 @@ class VoiceConnectionState:
                     await self.disconnect(cleanup=False)
                     resume = False
                     await asyncio.sleep(wait)
+                    if self._teardowns != teardowns:
+                        _log.info('The voice connection was closed while waiting to retry. Not retrying.')
+                        raise
                     continue
                 else:
                     # Out of attempts (or not reconnecting): fail the connect. The
@@ -725,6 +728,10 @@ class VoiceConnectionState:
                 force = True
         if not force and not self.is_connected():
             return
+        if cleanup:
+            # Counted before the awaits below: closing the socket wakes a handshake
+            # or reconnect waiting on it, which must already see the teardown
+            self._teardowns += 1
 
         try:
             await self._voice_disconnect()
@@ -738,7 +745,6 @@ class VoiceConnectionState:
 
             # Stop threads before we unlock waiters so they end properly
             if cleanup:
-                self._teardowns += 1
                 self._stop_socket_reader()
                 self.voice_client.stop()
 
@@ -1069,6 +1075,9 @@ class VoiceConnectionState:
                 _log.info('The voice connection was closed while waiting to reconnect. Not reconnecting.')
                 return False
             await self.disconnect(cleanup=False)
+            if self._teardowns != teardowns:
+                _log.info('The voice connection was closed while leaving to reconnect. Not reconnecting.')
+                return False
 
             voice_state = self.self_voice_state or self
             try:
@@ -1082,7 +1091,7 @@ class VoiceConnectionState:
                 )
             except asyncio.TimeoutError:
                 if self._teardowns != teardowns:
-                    _log.info('The voice connection was closed while reconnecting. Not reconnecting.')
+                    _log.info('Timed out reconnecting to voice after the connection was closed. Not reconnecting.')
                     return False
                 retry = backoff.delay()
                 _log.warning('Could not connect to voice... Retrying in %.2fs.', retry)

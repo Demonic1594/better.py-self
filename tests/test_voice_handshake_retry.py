@@ -297,3 +297,55 @@ async def test_a_user_disconnect_stops_a_reconnect_in_progress():
 
     assert runner.cancelled()
     assert conn.state is ConnectionFlowState.disconnected
+
+
+class _BlockingSocket:
+    """A handshake socket: polls wait until close(), which then yields like curl's."""
+
+    def __init__(self) -> None:
+        self.closed = asyncio.Event()
+        self._close_code: int | None = None
+        self.seq_ack = -1
+
+    async def poll_event(self) -> None:
+        await self.closed.wait()
+        raise CurlError('WebSocket connection is closed')
+
+    async def close(self, code: int = 1000, reason: bytes = b'') -> None:
+        self._close_code = code
+        self.closed.set()
+        await asyncio.sleep(0)
+
+
+@pytest.mark.asyncio
+async def test_a_kick_whose_close_wakes_the_handshake_first_is_not_retried():
+    # The kick's disconnect() is still running (closing the socket) when the
+    # handshake sees the error, so the teardown must count before that close
+    conn = _connection()
+    joins: List[bool] = []
+    kick: asyncio.Future[None] | None = None
+
+    async def voice_connect(**kwargs: Any) -> None:
+        joins.append(True)
+
+    async def connect_websocket(resume: bool) -> Any:
+        nonlocal kick
+        if kick is None:
+            kick = asyncio.ensure_future(conn.disconnect())
+        return _BlockingSocket()
+
+    async def handshake() -> None:
+        await conn.ws.poll_event()
+
+    conn._voice_connect = voice_connect  # type: ignore[method-assign]
+    conn._connect_websocket = connect_websocket  # type: ignore[method-assign]
+    conn._handshake_websocket = handshake  # type: ignore[method-assign]
+    try:
+        with pytest.raises(CurlError):
+            await asyncio.wait_for(
+                conn._inner_connect(reconnect=True, self_deaf=False, self_mute=False, self_video=False, resume=False), 2
+            )
+        assert joins == [True], 'rejoined the channel after being kicked during the handshake'
+    finally:
+        if kick is not None:
+            await asyncio.gather(kick, return_exceptions=True)
