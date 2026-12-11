@@ -16,17 +16,37 @@ in specific versions.
 Unreleased
 -----------
 
+New Features
+~~~~~~~~~~~~~
+
+- :meth:`Guild.join_requests` takes ``oldest_first``, from dolfies/discord.py-self.
+
+Performance
+~~~~~~~~~~~
+
+- Tracking evicted member ids (which keeps the ever-seen member count exact) no longer rewrites the whole id set on every ninth eviction batch. Runs are merged size-tiered, so a guild that has evicted a million members spends about 4.6 seconds in total on that bookkeeping instead of about 35, and peak memory while merging is lower. Shrinking batches no longer make it worse: a million ids arriving as a few large batches and then thousands of small ones took about 150 seconds and now take about 1.
+- Removing a deleted message from the message cache no longer scans the cache comparing messages one by one. With the default 1,000 cached messages a ``MESSAGE_DELETE`` cost about 70 microseconds of cache work, and with ``max_messages=100000`` about 8 milliseconds; it is now constant (under a microsecond). The cache uses about 40 bytes more per cached message, about 40 KiB at the default size.
+
 Behaviour Changes
 ~~~~~~~~~~~~~~~~~~
 
 - The distribution is renamed from ``discord.py-self`` (upstream's name) to ``better.py-self``. The import is still ``import discord`` and the API is unchanged. Under the old name, pip treated this fork and upstream as one project: ``pip list`` could not tell them apart, ``pip install -U discord.py-self`` would move to upstream once upstream's version passed this fork's, and the fork could not be published under its own name.
-
   To update an existing install (this fork up to v2.3.5 is ``discord.py-self`` too), uninstall the old distribution first (``python3 -m pip uninstall discord.py-self``), then install as shown in :ref:`installing`. Requirement lines such as ``discord.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git`` must say ``better.py-self`` instead: pip rejects a name that differs from the package's own. Because both distributions install the ``discord`` package, having both installed leaves only one copy of the files, and uninstalling either one removes them; ``python3 -m discord -v`` now warns when both are installed, and labels the library ``better.py-self`` (it said ``discord.py-self``). A package that depends on ``discord.py-self`` is no longer satisfied by this fork: pip installs upstream over its files. Release files are named ``better_py_self-<version>``. ``discord.__title__`` is now ``'better.py-self'``, and the ``python3 -m discord`` help text, the bug report template, the contributing guide and the offline (LaTeX, man page and Texinfo) documentation builds use the new name too.
+- :meth:`Guild.join_requests` with ``after`` now yields the oldest request first, as other iterators with ``after`` do; pass ``oldest_first=False`` for newest first (before, it walked forward page by page and was newest first only within each page). With ``after`` and ``oldest_first=False`` (or ``before`` and ``oldest_first=True``), it stops at the first page past the other bound instead of fetching the rest of the history.
 
 Fixes
 ~~~~~
 
 - ``python3 -m discord -v`` on a development (non-final) version raised :exc:`importlib.metadata.PackageNotFoundError` when the library ran from a source checkout instead of an installed distribution. It now lists only the distributions it finds.
+- A voice RESUME (after close code 4015 or a network drop) never completed: it rejoined the channel, waited for voice updates that never came, and the new socket never got its secret key. After 30 seconds voice disconnected completely. Resumes now reuse the session and finish, as in dolfies/discord.py-self.
+- A rejected voice RESUME was retried as a RESUME on every remaining attempt, so all of them failed. The retry now identifies from scratch.
+- A voice websocket whose IDENTIFY or RESUME failed was left open. It is now closed.
+- :meth:`VoiceClient.disconnect` (and ``move_to(None)``) did not stop the voice websocket poller. If the voice socket had just dropped, the poller woke from its reconnect delay, or finished its reconnect handshake, after the disconnect and joined the channel again. The disconnect now stops the poller first, and leaves the channel even if the poller's reconnect had not finished.
+- A network error while connecting to voice (a refused or timed-out connection to the voice server, or a connection dropped during the handshake) failed :meth:`abc.Connectable.connect` at once instead of being retried like a rejected handshake. With ``reconnect=True`` (the default) it is now retried up to five times. In the automatic reconnect after a dropped voice connection, the same error stopped reconnecting with an "unexpected error"; it now gives up only after those five attempts.
+- When the voice server closed the connection with an unexpected close code, or stopped answering, and the automatic reconnect that followed timed out, the client stopped reconnecting altogether instead of trying again. It now keeps retrying with backoff until it reconnects, the reconnect is refused, you disconnect, or you are disconnected from outside (for example kicked from the channel). Being kicked while the client was joining, or while it waited to reconnect, no longer makes it join the channel again.
+- A message added to the cache twice (from ``THREAD_LIST_SYNC``'s recent messages, or :meth:`PrivateCall.fetch_message`) was stored twice, and deleting it removed only one copy, so it stayed in :attr:`Client.cached_messages`. The cache now holds one entry per message id, with the newer copy replacing the older one.
+- A request that was waiting out a global rate limit while the client was closed and logged in again ended a global rate limit that began after the restart: when its own wait was over it reopened the new global lock, and requests went out while Discord still had the account rate limited. Each global rate limit now releases only the lock it closed.
+- Requests that were already waiting on a global rate limit when the client was closed and logged in again were never sent, because the restart replaced the lock they waited on. They are now sent once the client has started again. If that start failed, each of them starts the client again itself, and raises that start's error if it fails.
 
 .. _vp2p3p5:
 

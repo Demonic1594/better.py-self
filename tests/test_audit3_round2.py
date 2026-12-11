@@ -395,6 +395,7 @@ async def test_voice_disconnect_survives_the_confirmation_timeout(monkeypatch):
             return False
 
     state = State.__new__(State)
+    state._teardowns = 0
     state.ws = None
     state.socket = None
     state.timeout = 1.0

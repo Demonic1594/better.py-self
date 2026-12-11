@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import os
 
 import pytest
@@ -675,13 +676,24 @@ async def test_replay_yields_to_the_event_loop(tmp_path, version):
             gaps.append(now - last)
             last = now
 
-    task = asyncio.create_task(ticker())
-    await asyncio.sleep(0)
-    start = loop.time()
-    c, ok = await _replay(path)
-    duration = loop.time() - start
-    stop = True
-    await task
+    # A full collection scans every object the test session has created so
+    # far, and on a busy CI runner it can take a quarter of the replay by
+    # itself. That pause is the interpreter's, not a missing yield in the
+    # replay, so the collector is paused while the gaps are measured.
+    gc_was_enabled = gc.isenabled()
+    gc.collect()
+    gc.disable()
+    try:
+        task = asyncio.create_task(ticker())
+        await asyncio.sleep(0)
+        start = loop.time()
+        c, ok = await _replay(path)
+        duration = loop.time() - start
+        stop = True
+        await task
+    finally:
+        if gc_was_enabled:
+            gc.enable()
     assert ok and len(c._connection._guilds) == 60
     gaps.sort()
     if version == 1:

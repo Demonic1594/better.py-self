@@ -31,9 +31,6 @@ def _store_message(state, **overrides):
         state=state, channel=channel, data=msg_payload(channel_id=str(CHANNEL_ID), guild_id=str(GUILD_ID), **overrides)
     )
     state._messages.append(message)
-    index = getattr(state, '_messages_index', None)
-    if index is not None:
-        index[message.id] = message
     assert state._get_message(message.id) is message
     return message
 

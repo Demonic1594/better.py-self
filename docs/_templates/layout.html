@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html data-content_root="{{ content_root }}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -22,7 +22,6 @@
   <!-- better.py-self components and refinements; after the theme so equal selectors win -->
   <link rel="stylesheet" href="{{ pathto('_static/site.css', 1)|e }}" type="text/css" />
   {%- block scripts %}
-  <script id="documentation_options" data-url_root="{{ pathto('', 1) }}" src="{{ pathto('_static/documentation_options.js', 1) }}"></script>
   {%- for js in script_files %}
   {{ js_tag(js) }}
   {%- endfor %}
@@ -30,8 +29,8 @@
   {%- if pageurl %}
   <link rel="canonical" href="{{ pageurl|e }}" />
   {%- endif %}
-  {%- if favicon %}
-  <link rel="shortcut icon" href="{{ pathto('_static/' + favicon, 1)|e }}"/>
+  {%- if favicon_url %}
+  <link rel="shortcut icon" href="{{ favicon_url|e }}"/>
   {%- endif %}
   {%- block linktags %}
   {%- if hasdoc('about') %}

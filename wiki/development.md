@@ -18,7 +18,7 @@ This page explains how to meet them.
 | [`discord/ext/commands/`](../discord/ext/commands), [`discord/ext/tasks/`](../discord/ext/tasks) | The command framework and the background-loop helper. |
 | [`discord/webhook/`](../discord/webhook) | `Webhook` (async) and `SyncWebhook` (blocking). |
 | [`discord/bin/`](../discord/bin) | Bundled libopus DLLs for Windows. |
-| [`tests/`](../tests) | The pytest suite, the memory benchmark and the traffic harness. Everything is offline. |
+| [`tests/`](../tests) | The pytest suite, the memory benchmark and the traffic harness. Everything is offline except two `network`-marked tests, which run only with `--run-network`. |
 | [`tools/`](../tools) | `stress_bench.py`, `profile_live.py` and `sync_wiki.py`. Not part of the package. |
 | [`docs/`](../docs) | The Sphinx documentation: API reference, changelog, FAQ, guides, the audit report and the upstream divergence map. |
 | [`wiki/`](../wiki) | This wiki. Published to the GitHub Wiki by a workflow. |
@@ -45,10 +45,9 @@ python -m pip install "ruff==0.12.*" pyright build
 
 Notes on the extras:
 
-- **`docs`** pins an old Sphinx (4.4.0) and the matching `sphinxcontrib-*`
-  packages. A newer Sphinx can fail on the theme or the extensions, so install
-  it from this extra rather than by hand. On Python 3.13+ it also installs
-  `imghdr-lts`, because Sphinx 4.4 imports `imghdr`, which 3.13 removed.
+- **`docs`** pins Sphinx 8.1.3, the last release that runs on Python 3.10.
+  The theme and the extensions in `docs/extensions` are checked against that
+  version, so install it from this extra rather than by hand.
 - **`speed`** installs orjson, zstandard and friends. Develop with it **and**
   test without it: CI runs most of the matrix without it, so the stdlib `json`
   paths must keep working (see [below](#running-the-tests-without-orjson)).
@@ -77,12 +76,19 @@ What each one guards:
   ignored ones are written next to them in `pyproject.toml`. `tests/` is linted
   but not reformatted.
 - **pyright** runs in `basic` mode against Python 3.10, pinned to **1.1.394**.
-  Other versions report different errors. There are 3 known warnings (two
-  `# type: ignore` comments in `utils.py` that are only needed when orjson is
-  missing, and one in `ext/commands/bot.py`); errors must stay at 0.
+  Other versions report different errors. Errors must stay at 0. The known
+  warnings are one in `ext/commands/bot.py` and four
+  `Import "requests" could not be resolved from source` (only the sync webhook
+  uses requests, and it is not a dependency), so CI reports 5. With orjson
+  installed (the `speed` extra) you also get two for the `# type: ignore`
+  comments in `utils.py` that are only needed when orjson is missing, 7 in all.
 - **pytest** runs with `asyncio_mode = "strict"`, so every async test needs
-  `@pytest.mark.asyncio`. Tests marked `perf` (allocation-count smoke tests)
-  only run in the CI legs with the `speed` extra.
+  `@pytest.mark.asyncio`, and async fixtures get a function-scoped event loop
+  (`asyncio_default_fixture_loop_scope`, which needs pytest-asyncio 0.24 or
+  later). Tests marked `perf` (allocation-count smoke tests) only run in the
+  CI legs with the `speed` extra. Tests marked `network` (the two live
+  version-scraping tests in `tests/test_info_retrieval.py`) are skipped unless
+  you pass `--run-network`; the 3.13 CI leg runs them.
 - **Sphinx** builds with `-n -W`: every cross-reference (`:class:`,
   `:meth:`, `:attr:`) must resolve, and every warning fails the build. A new
   public class needs an `autoclass` (and usually an `attributetable`) entry in
@@ -138,7 +144,7 @@ or `uv python install 3.10 3.14` are a quick way to get them locally.
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| `Test` (`test.yml`) | every push and pull request | pytest on 3.10 to 3.14 with the `test` extra, plus 3.12 and 3.14 with `test,speed`. Coverage is printed. `perf` tests only run in the speed legs. |
+| `Test` (`test.yml`) | every push and pull request | pytest on 3.10 to 3.14 with the `test` extra, plus 3.12 and 3.14 with `test,speed`. CI fails if coverage drops below `fail_under` (50%) in `pyproject.toml`. The 3.13 leg also runs the `network` tests. `perf` tests only run in the speed legs. |
 | `Lint` (`lint.yml`) | every push and pull request | pyright 1.1.394 and ruff 0.12. |
 | `Build` (`build.yml`) | every push and pull request | `python -m build` (wheel and sdist) and the Sphinx build with `-W`. |
 | `Wiki` (`wiki.yml`) | pushes to `master` that touch `wiki/` | Renders `wiki/` and pushes it to the GitHub Wiki. |
@@ -151,7 +157,9 @@ already ran.
 ## The tests
 
 Tests must stay **offline**: no network, and no real tokens, webhook URLs or
-user IDs (use small fake IDs such as `100`, `501`).
+user IDs (use small fake IDs such as `100`, `501`). The only exceptions are
+the two `network`-marked tests in `tests/test_info_retrieval.py`, which are
+skipped unless pytest is given `--run-network`.
 
 ### How the suite is organised
 

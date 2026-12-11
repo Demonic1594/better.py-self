@@ -273,7 +273,7 @@ See [Soundboard and voice](soundboard-and-voice.md) for using voice.
 | Extra | For |
 |---|---|
 | `test` | pytest, pytest-asyncio, pytest-cov, pytest-mock and coverage, to run the test suite (plus `tzdata` on Windows). |
-| `docs` | Sphinx 4.4.0 and its pinned extensions, to build `docs/`. Use this extra rather than a newer Sphinx. On 3.13+ it adds `imghdr-lts`, because Sphinx 4.4 imports `imghdr`, which 3.13 removed. |
+| `docs` | Sphinx 8.1.3 and its extensions, to build `docs/`. Use this extra rather than another Sphinx version. |
 | `dev` | ruff 0.12, the version CI uses. |
 
 See [Development](development.md) for working on the library.

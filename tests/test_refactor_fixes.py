@@ -122,14 +122,11 @@ async def test_gateway_wait_for_timeout_removes_listener():
 
 
 @pytest.mark.asyncio
-async def test_bulk_delete_removes_in_one_pass_and_keeps_deque():
-    from collections import deque
-
-    from discord.state import ConnectionState
+async def test_bulk_delete_keeps_the_cache_object_and_order():
+    from discord.state import ConnectionState, _MessageCache
 
     state = ConnectionState.__new__(ConnectionState)
-    state._messages = deque(maxlen=10)
-    state._messages_index = {}
+    state._messages = _MessageCache(maxlen=10)
     state._call_message_cache = {}
 
     msgs = [SimpleNamespace(id=i) for i in range(10)]
@@ -139,11 +136,11 @@ async def test_bulk_delete_removes_in_one_pass_and_keeps_deque():
     original = state._messages
 
     found = [msgs[1], msgs[3], msgs[7]]
-    state._remove_messages_from_cache(found, {1, 3, 7, 999})  # type: ignore[arg-type]
+    state._remove_messages_from_cache(found)  # type: ignore[arg-type]
 
     assert state._messages is original and original.maxlen == 10
     assert [m.id for m in state._messages] == [0, 2, 4, 5, 6, 8, 9]
-    assert sorted(state._messages_index) == [0, 2, 4, 5, 6, 8, 9]
+    assert all(state._get_message(i) is None for i in (1, 3, 7))
     assert 3 not in state._call_message_cache
 
 
@@ -574,6 +571,7 @@ async def test_voice_poller_logs_and_disconnects_on_unexpected_error(monkeypatch
     from discord.voice_state import ConnectionFlowState, VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = ConnectionFlowState.connected
     disconnects = []
 
@@ -884,6 +882,7 @@ async def test_voice_connect_fails_after_exhausting_retries(monkeypatch):
     from discord.voice_state import ConnectionFlowState, VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = ConnectionFlowState.got_both_voice_updates
     conn.endpoint = 'voice.example'
     attempts, disconnects = [], []

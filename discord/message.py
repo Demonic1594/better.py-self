@@ -631,15 +631,8 @@ class MessageSnapshot(Hashable):
     @utils.cached_slot_property('_cs_cached_message')
     def cached_message(self) -> Optional[Message]:
         """Optional[:class:`Message`]: Returns the cached message this snapshot points to, if any."""
-        state = self._state
-        return (
-            utils.find(
-                lambda m: m.id == self.id,
-                reversed(state._messages),
-            )
-            if state._messages
-            else None
-        )
+        messages = self._state._messages
+        return messages.get(self.id) if messages else None
 
     @property
     def edited_at(self) -> Optional[datetime.datetime]:
