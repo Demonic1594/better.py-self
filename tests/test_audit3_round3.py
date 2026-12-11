@@ -70,6 +70,7 @@ def test_creating_a_socket_closes_the_previous_one():
     from discord.voice_state import VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     previous = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     conn.socket = previous
     calls = []
@@ -87,6 +88,7 @@ def _voice_state():
     from discord.voice_state import ConnectionFlowState, VoiceConnectionState
 
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = ConnectionFlowState.set_guild_voice_state
     conn._state_event = asyncio.Event()
     conn._state_waiters = []

@@ -42,8 +42,15 @@ await vc.disconnect()
   a timeout did this, and every later `connect()` raised "Already connected to
   a voice channel".
 - The handshake is tried up to 5 times within `timeout` when the voice socket
-  closes during it (with `reconnect=True`), with jittered backoff; the last
-  failure logs `Failed to connect to voice after 5 attempts (close code N).`
+  closes or the connection fails (refused or dropped) during it (with
+  `reconnect=True`), with jittered backoff. The last failure logs
+  `Failed to connect to voice after 5 attempts (close code N).`, with the
+  network error in place of the close code when there was none, and
+  `connect()` raises. If you are kicked or disconnected from outside while it
+  connects, it stops retrying and logs
+  `The voice connection was closed while connecting. Not retrying.` (or
+  `The voice connection was closed while waiting to retry. Not retrying.`
+  if it happens between attempts).
 - `vc.latency` is `inf` until the first heartbeat ACK; `average_latency`
   averages the last 20.
 - `move_to(channel, timeout=30.0)`: if the move doesn't complete in time, it
@@ -63,7 +70,7 @@ await vc.disconnect()
     from voice, so call `connect()` again;
   - during the automatic reconnect after any other close (with
     `reconnect=True`, the default): the library keeps retrying by itself and
-    logs `Could not connect to voice... Retrying...` each time. Don't call
+    logs `Could not connect to voice... Retrying in X.XXs.` each time. Don't call
     `connect()` then; it would raise "Already connected to a voice channel".
 - **Moved while connecting.** If Discord moves the account to another channel
   during the handshake, the library starts a new handshake and `connect()`
@@ -90,7 +97,7 @@ await vc.disconnect()
 | 4021 | Rate limited | Logs `We are being rate limited while trying to connect to voice. Disconnecting...` and disconnects. |
 | 4022 | The call or channel was terminated | Like 4014. |
 | No code (network error) | | Resumes. |
-| Anything else | | With `reconnect=True`, reconnects with backoff (`Disconnected from voice... Reconnecting in X.XXs.`). |
+| Anything else | | With `reconnect=True`, reconnects with backoff (`Disconnected from voice... Reconnecting in X.XXs.`). A reconnect that times out is retried; one that fails all 5 handshake attempts gives up (`Could not reconnect to voice. Giving up.`), and a disconnect or kick meanwhile stops it. |
 
 Upstream reports 4006 closes in some regions (dolfies/discord.py-self#870)
 and random disconnects (#945, #877). See

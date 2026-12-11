@@ -46,6 +46,7 @@ class _DroppedSocket:
 
 def _connection() -> VoiceConnectionState:
     conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = ConnectionFlowState.connected
     conn._state_event = asyncio.Event()
     conn._state_waiters = []

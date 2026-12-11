@@ -31,6 +31,7 @@ class FixedBackoff:
 
 def _conn(state=voice_module.ConnectionFlowState.connected):
     conn = voice_module.VoiceConnectionState.__new__(voice_module.VoiceConnectionState)
+    conn._teardowns = 0
     conn._state = state
     conn.endpoint = 'voice.example'
     return conn
