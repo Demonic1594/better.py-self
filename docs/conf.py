@@ -288,7 +288,7 @@ html_search_scorer = os.path.join(os.path.dirname(__file__), '_static/scorer.js'
 html_js_files = ['custom.js', 'settings.js', 'copy.js', 'sidebar.js']
 
 # Output file base name for HTML help builder.
-htmlhelp_basename = 'discord.pydoc'
+htmlhelp_basename = 'better.py-selfdoc'
 
 # -- Options for LaTeX output ---------------------------------------------
 
@@ -307,7 +307,7 @@ latex_elements = {
 # (source start file, target name, title,
 #  author, documentclass [howto, manual, or own class]).
 latex_documents = [
-    ('index', 'discord.py-self.tex', 'discord.py-self Documentation', 'Dolfies', 'manual'),
+    ('index', 'better.py-self.tex', 'better.py-self Documentation', 'Dolfies', 'manual'),
 ]
 
 # The name of an image file (relative to this directory) to place at the top of
@@ -335,7 +335,7 @@ latex_documents = [
 
 # One entry per manual page. List of tuples
 # (source start file, name, description, authors, manual section).
-man_pages = [('index', 'discord.py-self', 'discord.py-self Documentation', ['Dolfies'], 1)]
+man_pages = [('index', 'better.py-self', 'better.py-self Documentation', ['Dolfies'], 1)]
 
 # If true, show URL addresses after external links.
 # man_show_urls = False
@@ -349,10 +349,10 @@ man_pages = [('index', 'discord.py-self', 'discord.py-self Documentation', ['Dol
 texinfo_documents = [
     (
         'index',
-        'discord.py=self',
-        'discord.py-self Documentation',
+        'better.py-self',
+        'better.py-self Documentation',
         'Dolfies',
-        'discord.py-self',
+        'better.py-self',
         'One line description of project.',
         'Miscellaneous',
     ),

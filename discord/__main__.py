@@ -29,7 +29,7 @@ import importlib.metadata
 import platform
 import sys
 from pathlib import Path, PurePath, PureWindowsPath
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import aiohttp
 import curl_cffi
@@ -39,16 +39,36 @@ from discord_protos import __version__ as protos_version  # Avoid breaking selfc
 import discord
 
 
+# This fork's distribution name, then upstream's, which this fork used before the rename
+_DISTRIBUTIONS = ('better.py-self', 'discord.py-self')
+
+
+def _installed_distributions() -> List[Tuple[str, str]]:
+    found = []
+    for name in _DISTRIBUTIONS:
+        try:
+            found.append((name, importlib.metadata.version(name)))
+        except importlib.metadata.PackageNotFoundError:
+            # Not installed (or run from a source checkout)
+            pass
+    return found
+
+
 def show_version() -> None:
     entries = []
 
     entries.append('- Python v{0.major}.{0.minor}.{0.micro}-{0.releaselevel}'.format(sys.version_info))
     version_info = discord.version_info
-    entries.append('- discord.py-self v{0.major}.{0.minor}.{0.micro}-{0.releaselevel}'.format(version_info))
+    entries.append('- better.py-self v{0.major}.{0.minor}.{0.micro}-{0.releaselevel}'.format(version_info))
+    installed = _installed_distributions()
     if version_info.releaselevel != 'final':
-        version = importlib.metadata.version('discord.py-self')
-        if version:
-            entries.append(f'    - discord.py-self metadata: v{version}')
+        for name, version in installed:
+            entries.append(f'    - {name} metadata: v{version}')
+    if len(installed) > 1:
+        entries.append(
+            '    - warning: better.py-self and discord.py-self are both installed. Both provide the '
+            'discord package, so the files are whichever was installed last, and uninstalling either one deletes them'
+        )
 
     entries.append(f'    - discord-protos v{protos_version}')
     entries.append(
@@ -343,7 +363,7 @@ def add_newcog_args(subparser: argparse._SubParsersAction[argparse.ArgumentParse
 
 
 def parse_args() -> Tuple[argparse.ArgumentParser, argparse.Namespace]:
-    parser = argparse.ArgumentParser(prog='discord', description='Tools for helping with discord.py-self')
+    parser = argparse.ArgumentParser(prog='discord', description='Tools for helping with better.py-self')
     parser.add_argument('-v', '--version', action='store_true', help='shows the library version')
     parser.set_defaults(func=core)
 

@@ -213,11 +213,24 @@ wheel:
     # From the release wheel
     python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl
 
+The distribution is named ``better.py-self`` (releases up to v2.3.5 used
+upstream's name, ``discord.py-self``); you still ``import discord``. If
+discord.py-self is installed (upstream, or this fork up to v2.3.5), uninstall
+it first with
+``python3 -m pip uninstall discord.py-self``. Both install the same ``discord``
+package, so pip would keep both, and uninstalling either one later deletes the
+files the other needs. ``python3 -m discord -v`` warns when both are
+installed, and labels the library ``discord.py-self`` instead of
+``better.py-self`` when the files on disk are upstream's (or this fork's up to
+v2.3.5). A package that depends on ``discord.py-self`` pulls upstream from
+PyPI over this fork's files. ``pip install better.py-self`` does not install
+this fork either: it is not on PyPI.
+
 For voice support, add the ``[voice]`` extra:
 
 .. code:: sh
 
-    python3 -m pip install -U "discord.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
 
 **Recommended:** add the ``[speed]`` extra. With orjson installed, gateway
 events are handled about 20% faster overall (up to ~40% for small events
@@ -226,10 +239,10 @@ faster:
 
 .. code:: sh
 
-    python3 -m pip install -U "discord.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
 
     # Both extras
-    python3 -m pip install -U "discord.py-self[voice,speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[voice,speed] @ git+https://github.com/Demonic1594/better.py-self.git"
 
 The extra is optional because some of its packages have no prebuilt wheels on
 a few platforms (e.g. Termux/Android, 32-bit ARM, PyPy) and would need a
@@ -249,8 +262,10 @@ Please note that on Linux installing voice you must install the following packag
 Differences From Upstream
 --------------------------
 
-- The package still installs as ``discord`` (import ``discord`` as usual);
-  the distribution name on the v2.3.5 wheel is ``discord_py_self``.
+- The package still installs as ``discord`` (import ``discord`` as usual),
+  but the distribution is named ``better.py-self`` (v2.3.5 and older were
+  still published as ``discord.py-self``). A package that requires ``discord.py-self`` is
+  not satisfied by this fork.
 - Upstream's ``selfcord.py`` renamed build (the ``renamed`` branch) is not
   carried by this fork; it was removed together with the destructive
   rename/publish workflows.

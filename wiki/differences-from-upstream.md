@@ -20,6 +20,11 @@ This page summarises them.
 **Same public API.** Code written for discord.py-self runs unchanged: nothing
 public is removed or renamed, and every new parameter is optional.
 
+**Its own distribution name.** The fork installs as `better.py-self` (v2.3.5
+and older used `discord.py-self`). The import is still `discord`, but a
+package that depends on `discord.py-self` pulls upstream from PyPI over this
+fork's files; see [Installation](installation.md).
+
 **What this fork adds:**
 
 - **Bounded caches** with LRU eviction and `Client.cache_stats()`. See

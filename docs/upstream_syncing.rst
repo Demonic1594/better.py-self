@@ -594,6 +594,22 @@ Ported unmerged upstream PRs (2026-11-03)
     ``ClientUser.edit`` keeps ``avatar_decoration`` (deprecated) where #934
     removed it.
 
+Packaging (2026-12-11)
+    ``pyproject.toml`` names the distribution ``better.py-self``; upstream's is
+    ``discord.py-self``. The import package stays ``discord``, so a merge that
+    touches ``[project]`` keeps our name. ``discord/__main__.py``
+    (``_installed_distributions``) looks up both names for ``-v`` and warns when
+    both are installed; upstream looks up only ``discord.py-self``. The release
+    workflow expects ``better_py_self-<version>`` files.
+    ``discord.__title__``, the ``python -m discord`` help text, the bug report
+    template, ``.github/CONTRIBUTING.md``, ``tools/profile_live.py`` and the
+    HTML help, LaTeX, man page and Texinfo names in ``docs/conf.py`` also say
+    ``better.py-self``; keep ours on merge.
+    The User-Agent that ``discord/tracking.py`` sends to upstream's
+    properties service still says ``discord.py-self``, as upstream's does.
+    Text about upstream (its issues, links and comparisons) keeps upstream's
+    name.
+
 Post-merge checklist
 ---------------------
 
