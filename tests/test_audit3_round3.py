@@ -443,7 +443,11 @@ async def test_a_request_after_close_fails_at_once():
     started = loop.time()
     with pytest.raises(curl_requests.exceptions.SessionClosed):
         await http.request(Route('GET', '/users/@me'))
-    assert loop.time() - started < 0.5
+    # No retry was recorded, and the call returned before the shortest retry
+    # delay (1 second) could have passed. A tighter time bound fails on a busy
+    # CI runner when a garbage collection lands in the call.
+    assert not http._retry_events
+    assert loop.time() - started < 1.0
 
 
 # --- 7. Task loops --------------------------------------------------------------------
