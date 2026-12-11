@@ -151,7 +151,12 @@ HTTP (``discord/http.py``, ``discord/tracking.py``, ``discord/client.py``)
     ``on_http_throttle`` push event, both fed from the 429 handler.
     **Conflict points:** the entire 429 handling block — a shared-scope
     429 engages the global lock (released in a ``finally`` so a cancelled
-    request cannot deadlock the client), ``retry_after`` is sanitized
+    request cannot deadlock the client; every hold and release goes through
+    ``_hold_global_cooldown`` / ``_release_global_cooldown``, which ignore a
+    release from before a restart; ``_startup`` sets the gate that
+    ``_reset_global_gate`` replaced once the new session exists, so a request
+    parked on it across a restart is not stranded, and a request woken by a
+    failed startup calls ``startup()`` itself after the gate wait), ``retry_after`` is sanitized
     (non-finite raises ``RateLimited``; strings coerce; negatives clamp),
     and the telemetry + dispatch sit right after the warning log line.
 

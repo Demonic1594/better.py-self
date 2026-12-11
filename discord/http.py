@@ -930,20 +930,29 @@ class HTTPClient:
         Used when the request that got a global 429 gives up instead of waiting:
         the other requests must still wait out the cooldown.
         """
+        generation = self._hold_global_cooldown(retry_after)
+        self.loop.call_later(retry_after, self._release_global_cooldown, generation)
+
+    def _hold_global_cooldown(self, retry_after: float) -> int:
+        """Closes the global gate until ``retry_after`` from now; returns the
+        generation to pass to :meth:`_release_global_cooldown`."""
         self._global_over.clear()
         self._global_holders += 1
         self._global_until = max(self._global_until, self.loop.time() + retry_after)
-        generation = self._global_generation
+        return self._global_generation
 
-        def release() -> None:
-            if self._global_generation != generation:
-                return  # the client restarted: this cooldown's gate no longer exists
-            self._global_holders -= 1
-            if self._global_holders <= 0 or self.loop.time() >= self._global_until:
-                self._global_over.set()
-                _log.debug('Global rate limit is now over.')
-
-        self.loop.call_later(retry_after, release)
+    def _release_global_cooldown(self, generation: int) -> None:
+        # With overlapping cooldowns, only the expiry of the longest one (or the
+        # departure of the last holder) reopens the gate
+        if self._global_generation != generation:
+            # The client restarted (_startup) since this cooldown began: its gate
+            # and holder count were replaced, and releasing would reopen the new
+            # gate while a newer cooldown still holds it
+            return
+        self._global_holders -= 1
+        if self._global_holders <= 0 or self.loop.time() >= self._global_until:
+            self._global_over.set()
+            _log.debug('Global rate limit is now over.')
 
     def _record_retry(self, route_key: str, reason: str, tries: int) -> float:
         """Records and logs a transport-level retry; returns the delay to sleep."""
@@ -1010,27 +1019,40 @@ class HTTPClient:
             if not self._started:
                 await self._startup()
 
-    async def _startup(self) -> None:
+    def _reset_global_gate(self) -> asyncio.Event:
+        """Installs a new, open global gate and returns the one it replaced (or MISSING)."""
+        previous = self._global_over
         self._global_over = asyncio.Event()
         self._global_over.set()
         self._global_until = 0.0
         self._global_holders = 0
-        # Invalidates cooldown releases scheduled before a restart
+        # Invalidates cooldown releases from before a restart, so they can't
+        # reopen the new gate during a cooldown that began after it
         self._global_generation = self._global_generation + 1
+        return previous
 
-        if self.client is not None:
-            self.headers = await self.client.headers_context()
-        headers = self.headers
+    async def _startup(self) -> None:
+        previous_gate = self._reset_global_gate()
+        try:
+            if self.client is not None:
+                self.headers = await self.client.headers_context()
+            headers = self.headers
 
-        _log.info(
-            'Found user agent "%s", build number %s.',
-            headers.user_agent,
-            headers.super_properties.get('client_build_number'),
-        )
-        _log.info('Found TLS fingerprint target "%s".', headers.impersonate)
+            _log.info(
+                'Found user agent "%s", build number %s.',
+                headers.user_agent,
+                headers.super_properties.get('client_build_number'),
+            )
+            _log.info('Found TLS fingerprint target "%s".', headers.impersonate)
 
-        self.__session = requests.AsyncSession(impersonate=headers.impersonate, default_headers=False)
-        self._started = True
+            self.__session = requests.AsyncSession(impersonate=headers.impersonate, default_headers=False)
+            self._started = True
+        finally:
+            if previous_gate is not MISSING:
+                # Nothing sets a replaced gate any more, so wake the requests still
+                # waiting on it (the new gate is open). Only now: woken earlier,
+                # they would find no session. On failure too, so they don't wait forever
+                previous_gate.set()
 
     async def _ensure_asession(self) -> aiohttp.ClientSession:
         """Lazily creates the aiohttp CDN/cloud session on first use."""
@@ -1214,6 +1236,10 @@ class HTTPClient:
 
         if not self._global_over.is_set():
             await self._global_over.wait()
+            # A restart wakes these waiters even when its startup failed, and then
+            # there is no session yet: start it here (or raise the startup error)
+            if not self._started:
+                await self.startup()
 
         response: Optional[requests.Response] = None
         data: Optional[Union[Dict[str, Any], str]] = None
@@ -1226,6 +1252,8 @@ class HTTPClient:
                 # that another request engaged in the meantime
                 if not self._global_over.is_set():
                     await self._global_over.wait()
+                    if not self._started:
+                        await self.startup()
 
                 # On the last attempt, a retryable answer (429, 202, transient 5xx)
                 # raises at once: sleeping first would only delay the error
@@ -1481,11 +1509,10 @@ class HTTPClient:
                         )
 
                         # Check if it's a global rate limit
+                        global_generation = 0
                         if is_global:
                             _log.warning('Global rate limit has been hit. Retrying in %.2f seconds.', retry_after)
-                            self._global_over.clear()
-                            self._global_holders += 1
-                            self._global_until = max(self._global_until, self.loop.time() + retry_after)
+                            global_generation = self._hold_global_cooldown(retry_after)
 
                         if is_cloudflare:
                             _log.warning('Cloudflare rate limit has been hit. Retrying in %.2f seconds.', retry_after)
@@ -1493,17 +1520,13 @@ class HTTPClient:
                         try:
                             await asyncio.sleep(retry_after)
                         finally:
-                            # Release the global lock once the cooldown passes.
-                            # With overlapping cooldowns, only the expiry of the
-                            # longest one (or the departure of the last holder)
-                            # reopens the gate — and this must also run on
-                            # cancellation, or a cancelled request would leave
-                            # the lock cleared forever, deadlocking the client.
+                            # Release the global lock once the cooldown passes. This
+                            # must also run on cancellation, or a cancelled request
+                            # would leave the lock cleared forever, deadlocking the
+                            # client. A request that began its cooldown before a
+                            # restart releases nothing (see _release_global_cooldown)
                             if is_global:
-                                self._global_holders -= 1
-                                if self._global_holders <= 0 or self.loop.time() >= self._global_until:
-                                    self._global_over.set()
-                                    _log.debug('Global rate limit is now over.')
+                                self._release_global_cooldown(global_generation)
                         _log.debug('Done sleeping for the rate limit. Retrying...')
 
                         continue
