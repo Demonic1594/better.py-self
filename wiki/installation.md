@@ -25,7 +25,7 @@ quirks that trip people up.
 > requires `discord.py-self` likewise pulls dolfies' package from PyPI over
 > this one. Always install from the repository URL or a release wheel, and pin
 > it the same way in your requirements file (`better.py-self @ ...`; pip rejects
-> the old name for versions after v2.3.5).
+> the old name for anything but the v2.3.5 release).
 
 ## Installing
 
@@ -71,13 +71,16 @@ python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demoni
 # Speed (recommended)
 python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
 
-# Both, from the release wheel
+# Both, from the release wheel (v2.3.5 still uses the old name, discord.py-self)
 python3 -m pip install -U "discord.py-self[voice,speed] @ https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl"
 ```
 
 Quote the requirement: most shells treat `[` and `]` as wildcards.
 
 ### In a requirements file or pyproject.toml
+
+The v2.3.5 release is still named `discord.py-self`, so lines pinned to it use
+that name; later versions are `better.py-self`.
 
 ```text
 # requirements.txt

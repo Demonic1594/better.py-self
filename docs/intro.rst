@@ -31,8 +31,8 @@ uninstall it first with ``python3 -m pip uninstall discord.py-self``. Both
 install the same ``discord`` package, so pip would keep both, and uninstalling
 either one later deletes the files the other needs. ``python3 -m discord -v``
 warns when both are installed, and labels the library ``discord.py-self``
-instead of ``better.py-self`` when the files on disk are upstream's. A package
-that depends on ``discord.py-self`` pulls upstream from PyPI over this fork's
+instead of ``better.py-self`` when the files on disk are upstream's (or this
+fork's up to v2.3.5). A package that depends on ``discord.py-self`` pulls upstream from PyPI over this fork's
 files, and ``pip install better.py-self`` does not install this fork either.
 
 Install it from the repository: ::

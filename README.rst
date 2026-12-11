@@ -221,9 +221,10 @@ it first with
 package, so pip would keep both, and uninstalling either one later deletes the
 files the other needs. ``python3 -m discord -v`` warns when both are
 installed, and labels the library ``discord.py-self`` instead of
-``better.py-self`` when the files on disk are upstream's. A package that depends on ``discord.py-self`` pulls
-upstream from PyPI over this fork's files. ``pip install better.py-self``
-does not install this fork either: it is not on PyPI.
+``better.py-self`` when the files on disk are upstream's (or this fork's up to
+v2.3.5). A package that depends on ``discord.py-self`` pulls upstream from
+PyPI over this fork's files. ``pip install better.py-self`` does not install
+this fork either: it is not on PyPI.
 
 For voice support, add the ``[voice]`` extra:
 
