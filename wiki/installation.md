@@ -11,7 +11,7 @@ quirks that trip people up.
 |---|---|
 | **Python** | 3.10, 3.11, 3.12, 3.13 or 3.14 (`requires-python = ">=3.10"`). CI tests all five. |
 | **Operating systems** | Linux, macOS and Windows. Nothing in the library is platform-specific except voice (libopus, ffmpeg) and a few small details listed [below](#platform-notes). |
-| **Distribution name** | `better.py-self` (wheel files `better_py_self-<version>-py3-none-any.whl`). Releases up to v2.3.5 used upstream's name, `discord.py-self` (`discord_py_self-2.3.5-py3-none-any.whl`). |
+| **Distribution name** | `better.py-self` (wheel files `better_py_self-<version>-py3-none-any.whl`). This branch's releases are tagged `better-py-self-vX.Y.Z`. The fork's `master` branch and its `vX.Y.Z` releases keep upstream's name, `discord.py-self` (`discord_py_self-<version>-py3-none-any.whl`). |
 | **Import name** | `discord`, as in upstream. |
 | **Where to get it** | This repository or its [GitHub releases](https://github.com/Demonic1594/better.py-self/releases). It is **not on PyPI**. |
 
@@ -20,22 +20,23 @@ quirks that trip people up.
 > better.py-self` does not install it either. Its distribution is named
 > `better.py-self`, but it installs the same top-level `discord` package as
 > upstream, and pip does not notice that. So if `discord.py-self` is installed
-> (upstream, or this fork up to v2.3.5), uninstall it first: otherwise pip keeps
+> (upstream, or this fork's `master` or a `vX.Y.Z` release), uninstall it first: otherwise pip keeps
 > both, and uninstalling either one later deletes the files. A dependency that
 > requires `discord.py-self` likewise pulls dolfies' package from PyPI over
 > this one. Always install from the repository URL or a release wheel, and pin
 > it the same way in your requirements file (`better.py-self @ ...`; pip rejects
-> the old name for anything but the v2.3.5 release).
+> the old name for this branch and its `better-py-self-vX.Y.Z` releases).
 
 ## Installing
 
 ### From a release wheel (recommended for production)
 
-Each [release](https://github.com/Demonic1594/better.py-self/releases) has a
-wheel. Installing it needs no git and no compiler:
+Each `better-py-self-vX.Y.Z` [release](https://github.com/Demonic1594/better.py-self/releases) has a
+`better_py_self` wheel (the `vX.Y.Z` releases are the `discord.py-self` builds
+of `master`). Installing it needs no git and no compiler:
 
 ```sh
-python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl
+python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/better-py-self-v2.3.6/better_py_self-2.3.6-py3-none-any.whl
 ```
 
 The wheel is pure Python (`py3-none-any`), so the same file works on every
@@ -45,15 +46,15 @@ the others) come from PyPI as usual.
 ### From the repository
 
 ```sh
-# The latest master
-python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git
+# The latest better-py-self branch
+python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git@better-py-self
 
 # A specific release tag or commit
-python3 -m pip install -U "git+https://github.com/Demonic1594/better.py-self.git@v2.3.5"
-python3 -m pip install -U "git+https://github.com/Demonic1594/better.py-self.git@565d068f"
+python3 -m pip install -U "git+https://github.com/Demonic1594/better.py-self.git@better-py-self-v2.3.6"
+python3 -m pip install -U "git+https://github.com/Demonic1594/better.py-self.git@ad4c1936"   # a commit on the better-py-self branch
 ```
 
-On Windows, use the launcher: `py -3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git`.
+On Windows, use the launcher: `py -3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git@better-py-self`.
 
 `master` is what CI last tested. It may contain changes that aren't in a
 release yet; the "Unreleased" section of the
@@ -66,32 +67,32 @@ Extras go in square brackets after the distribution name, with a
 
 ```sh
 # Voice
-python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
+python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 
 # Speed (recommended)
-python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 
-# Both, from the release wheel (v2.3.5 still uses the old name, discord.py-self)
-python3 -m pip install -U "discord.py-self[voice,speed] @ https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl"
+# Both, from the release wheel
+python3 -m pip install -U "better.py-self[voice,speed] @ https://github.com/Demonic1594/better.py-self/releases/download/better-py-self-v2.3.6/better_py_self-2.3.6-py3-none-any.whl"
 ```
 
 Quote the requirement: most shells treat `[` and `]` as wildcards.
 
 ### In a requirements file or pyproject.toml
 
-The v2.3.5 release is still named `discord.py-self`, so lines pinned to it use
-that name; later versions are `better.py-self`.
+Lines pinned to this branch or a `better-py-self-vX.Y.Z` release use the name
+`better.py-self`; the `vX.Y.Z` releases are named `discord.py-self`.
 
 ```text
 # requirements.txt
-discord.py-self[speed] @ https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl
+better.py-self[speed] @ https://github.com/Demonic1594/better.py-self/releases/download/better-py-self-v2.3.6/better_py_self-2.3.6-py3-none-any.whl
 ```
 
 ```toml
 # pyproject.toml
 [project]
 dependencies = [
-    "discord.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git@v2.3.5",
+    "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self-v2.3.6",
 ]
 ```
 
@@ -109,7 +110,7 @@ other projects:
 python3 -m venv .venv
 . .venv/bin/activate              # Windows: .venv\Scripts\activate
 python -m pip install -U pip
-python -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+python -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 ```
 
 ### Replacing another discord library
@@ -117,7 +118,7 @@ python -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic
 These packages all install a top-level `discord` package, so only one of
 them can be installed in an environment at a time:
 
-- `discord.py-self`: dolfies' upstream from PyPI, or this fork up to v2.3.5
+- `discord.py-self`: dolfies' upstream from PyPI, or this fork's `master` and `vX.Y.Z` releases
 - `discord.py` (Rapptz's bot library)
 - `py-cord`
 
@@ -127,7 +128,7 @@ first:
 
 ```sh
 python3 -m pip uninstall -y discord.py discord.py-self py-cord
-python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 ```
 
 To use a bot library and this one side by side, give each its own virtual
@@ -145,7 +146,7 @@ browser it impersonates), aiohttp, davey, and the operating system:
 
 ```text
 - Python v3.13.18-final
-- better.py-self v2.3.5-final
+- better.py-self v2.3.6-final
     - discord-protos v1.2.419
 - curl_cffi v0.17.0 (curl vlibcurl/8.23.0-IMPERSONATE ... impersonating chrome152)
 - aiohttp v3.14.5
@@ -157,8 +158,8 @@ From Python:
 
 ```python
 import discord
-print(discord.__version__)        # '2.3.5'
-print(discord.version_info)       # _VersionInfo(major=2, minor=3, micro=5, releaselevel='final', serial=0)
+print(discord.__version__)        # '2.3.6'
+print(discord.version_info)       # _VersionInfo(major=2, minor=3, micro=6, releaselevel='final', serial=0)
 ```
 
 `python -m discord` also has `newbot` and `newcog` commands that generate a
@@ -330,8 +331,8 @@ Consequences:
 - **Read the [changelog](../docs/whats_new.rst)** for the versions you skip.
   Behaviour changes are listed separately from fixes.
 - **Reinstall rather than mix.** `pip install -U` with the new URL replaces an
-  older `better.py-self` cleanly. Coming from v2.3.5 or older (distribution
-  `discord.py-self`), run `python3 -m pip uninstall discord.py-self` first,
+  older `better.py-self` cleanly. Coming from `master` or a `vX.Y.Z` release
+  (distribution `discord.py-self`), run `python3 -m pip uninstall discord.py-self` first,
   as described above: pip does not replace one name with the other.
 - **Persistence snapshots** made by an older version are checked when they are
   loaded; see [Persistence](persistence.md) for what happens when the format
@@ -353,7 +354,7 @@ Consequences:
 | `ModuleNotFoundError: No module named 'curl_cffi'` (or `yarl`, `discord_protos`) | Installed with `--no-deps`, or into another Python. Reinstall without `--no-deps`, with `python -m pip` for the Python you run. |
 | `ModuleNotFoundError: No module named 'audioop'` on 3.13+ | `audioop-lts` is missing: `pip install audioop-lts`. |
 | `AttributeError` on something the docs say exists | Another `discord` package is installed over this one. Uninstall all of them and reinstall (see [above](#replacing-another-discord-library)). |
-| `python -m discord -v` shows `discord.py-self v...` instead of `better.py-self v...` | Upstream's files (or this fork up to v2.3.5) are the ones installed; pip may have resolved upstream from PyPI. Uninstall `discord.py-self` and reinstall from this repository's URL. |
+| `python -m discord -v` shows `discord.py-self v...` instead of `better.py-self v...` | Upstream's files (or this fork's `master` or `vX.Y.Z` release) are the ones installed; pip may have resolved upstream from PyPI. Uninstall `discord.py-self` and reinstall from this repository's URL. |
 | `python -m discord -v` warns that both are installed | `better.py-self` and `discord.py-self` share the `discord` files. Uninstall both, then reinstall this fork. |
 | `RuntimeError: PyNaCl library needed in order to use voice` | Install the `voice` extra. |
 | `discord.opus.OpusNotLoaded` | libopus isn't installed or wasn't found; install it or call `discord.opus.load_opus()`. |

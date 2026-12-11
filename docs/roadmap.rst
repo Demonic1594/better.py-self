@@ -8,6 +8,15 @@ Roadmap
 This page lists the work planned for upcoming releases. Plans can change;
 :doc:`whats_new` is the record of what actually shipped.
 
+v2.3.6 (released)
+-----------------
+
+Voice and rate-limit reliability: the voice fixes from dolfies/discord.py-self,
+voice handshakes retried on network errors, a disconnect or kick that stays
+final, and global rate limits that survive a client restart. Faster message
+cache deletes and evicted-member bookkeeping, and docs built with Sphinx 8.1.3.
+See :doc:`whats_new`.
+
 v2.3.5 (released)
 -----------------
 

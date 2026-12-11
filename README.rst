@@ -107,6 +107,23 @@ for the full tuning guide):
   about 50 MB of DEBUG logs. Redaction works on a fixed list of key names, so
   still treat DEBUG logs as sensitive.
 
+**New in v2.3.6**
+
+- This branch's first release under its own distribution name,
+  ``better.py-self`` (tag ``better-py-self-v2.3.6``). Uninstall
+  ``discord.py-self`` before installing it; see Installing below.
+- Voice is more reliable: a voice RESUME now completes (merged from
+  dolfies/discord.py-self), network errors during the voice handshake are
+  retried, the automatic reconnect keeps trying with backoff, and a disconnect
+  or kick is final instead of rejoining the channel.
+- Global rate limits stay correct when the client is closed and logged in
+  again, and requests that were waiting on one are sent once it restarts.
+- Deleting a message from the cache is constant time and duplicate cache
+  entries are gone. A guild that has evicted a million members spends about 5
+  seconds tracking their ids instead of 35 (or 150 in the worst case).
+- ``Guild.join_requests()`` takes ``oldest_first``, and with ``after`` yields
+  the oldest request first.
+
 **New in v2.3.5**
 
 - The advertised Chrome version matches the TLS fingerprint: the default
@@ -200,29 +217,30 @@ Installing
 
 **Python 3.10 or higher is required.**
 
-This fork is not published to PyPI. Install it from the
-repository, or from the `v2.3.5 release
-<https://github.com/Demonic1594/better.py-self/releases/tag/v2.3.5>`_
+This fork is not published to PyPI. Install it from this branch of the
+repository, or from the `better-py-self-v2.3.6 release
+<https://github.com/Demonic1594/better.py-self/releases/tag/better-py-self-v2.3.6>`_
 wheel:
 
 .. code:: sh
 
-    # From the repository
-    python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git
+    # From the repository (the better-py-self branch)
+    python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git@better-py-self
 
     # From the release wheel
-    python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/v2.3.5/discord_py_self-2.3.5-py3-none-any.whl
+    python3 -m pip install -U https://github.com/Demonic1594/better.py-self/releases/download/better-py-self-v2.3.6/better_py_self-2.3.6-py3-none-any.whl
 
-The distribution is named ``better.py-self`` (releases up to v2.3.5 used
-upstream's name, ``discord.py-self``); you still ``import discord``. If
-discord.py-self is installed (upstream, or this fork up to v2.3.5), uninstall
-it first with
+The distribution is named ``better.py-self``; you still ``import discord``.
+Only this branch and its ``better-py-self-vX.Y.Z`` releases use that name: the
+fork's ``master`` branch and its ``vX.Y.Z`` releases keep upstream's name,
+``discord.py-self``. If discord.py-self is installed (upstream, or this fork's
+``master`` or a ``vX.Y.Z`` release), uninstall it first with
 ``python3 -m pip uninstall discord.py-self``. Both install the same ``discord``
 package, so pip would keep both, and uninstalling either one later deletes the
 files the other needs. ``python3 -m discord -v`` warns when both are
 installed, and labels the library ``discord.py-self`` instead of
-``better.py-self`` when the files on disk are upstream's (or this fork's up to
-v2.3.5). A package that depends on ``discord.py-self`` pulls upstream from
+``better.py-self`` when the files on disk are upstream's (or from this fork's
+``master`` or a ``vX.Y.Z`` release). A package that depends on ``discord.py-self`` pulls upstream from
 PyPI over this fork's files. ``pip install better.py-self`` does not install
 this fork either: it is not on PyPI.
 
@@ -230,7 +248,7 @@ For voice support, add the ``[voice]`` extra:
 
 .. code:: sh
 
-    python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 
 **Recommended:** add the ``[speed]`` extra. With orjson installed, gateway
 events are handled about 20% faster overall (up to ~40% for small events
@@ -239,10 +257,10 @@ faster:
 
 .. code:: sh
 
-    python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[speed] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 
     # Both extras
-    python3 -m pip install -U "better.py-self[voice,speed] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[voice,speed] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 
 The extra is optional because some of its packages have no prebuilt wheels on
 a few platforms (e.g. Termux/Android, 32-bit ARM, PyPy) and would need a
@@ -263,8 +281,8 @@ Differences From Upstream
 --------------------------
 
 - The package still installs as ``discord`` (import ``discord`` as usual),
-  but the distribution is named ``better.py-self`` (v2.3.5 and older were
-  still published as ``discord.py-self``). A package that requires ``discord.py-self`` is
+  but the distribution is named ``better.py-self`` (the fork's ``master``
+  branch and ``vX.Y.Z`` releases still use ``discord.py-self``). A package that requires ``discord.py-self`` is
   not satisfied by this fork.
 - Upstream's ``selfcord.py`` renamed build (the ``renamed`` branch) is not
   carried by this fork; it was removed together with the destructive

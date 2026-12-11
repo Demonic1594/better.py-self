@@ -1,10 +1,12 @@
 name: Release
 
-# Publishes a GitHub release for the version on master: builds the wheel and
-# sdist, creates the vX.Y.Z tag on the master commit, and attaches both files.
-# Run it by hand (Actions > Release > Run workflow, on master) after the release
-# PR is merged. The release notes are read from .github/release-notes/vX.Y.Z.md,
-# which the release PR adds.
+# Publishes a GitHub release for the version on the better-py-self branch:
+# builds the better_py_self wheel and sdist, creates the better-py-self-vX.Y.Z
+# tag on the branch's commit, and attaches both files. (master's own copy of
+# this workflow makes the vX.Y.Z releases, named discord.py-self.)
+# Run it by hand (Actions > Release > Run workflow, on better-py-self) after the
+# release PR is merged. The release notes are read from
+# .github/release-notes/better-py-self-vX.Y.Z.md, which the release PR adds.
 on:
   workflow_dispatch:
     inputs:
@@ -24,12 +26,14 @@ jobs:
   release:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Only master is reviewed: a run from another branch must not tag or publish
-    if: github.repository == 'Demonic1594/better.py-self' && github.ref == 'refs/heads/master'
+    # Only this branch's own copy may tag better-py-self releases: a run from
+    # another branch must not tag or publish
+    if: github.repository == 'Demonic1594/better.py-self' && github.ref == 'refs/heads/better-py-self'
     permissions:
       contents: write  # create the tag and the release
     env:
       VERSION: ${{ inputs.version }}
+      TAG: better-py-self-v${{ inputs.version }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -49,10 +53,10 @@ jobs:
           fi
           code_version=$(sed -n "s/^__version__ = '\(.*\)'$/\1/p" discord/__init__.py)
           if [ "$code_version" != "$VERSION" ]; then
-            echo "::error::discord.__version__ on master is '$code_version', not '$VERSION'"; exit 1
+            echo "::error::discord.__version__ on better-py-self is '$code_version', not '$VERSION'"; exit 1
           fi
-          if [ ! -s ".github/release-notes/v$VERSION.md" ]; then
-            echo "::error::.github/release-notes/v$VERSION.md is missing or empty"; exit 1
+          if [ ! -s ".github/release-notes/$TAG.md" ]; then
+            echo "::error::.github/release-notes/$TAG.md is missing or empty"; exit 1
           fi
 
       - name: Build distributions
@@ -70,14 +74,15 @@ jobs:
         run: |
           # gh would attach a release to an existing tag and ignore --target, so refuse instead.
           # 404 means there is no such tag; any other failure stops the run.
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION" --silent 2>/tmp/tag-check; then
-            echo "::error::Tag v$VERSION already exists"; exit 1
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --silent 2>/tmp/tag-check; then
+            echo "::error::Tag $TAG already exists"; exit 1
           elif ! grep -q 'HTTP 404' /tmp/tag-check; then
-            cat /tmp/tag-check; echo "::error::Could not check whether tag v$VERSION exists"; exit 1
+            cat /tmp/tag-check; echo "::error::Could not check whether tag $TAG exists"; exit 1
           fi
-          gh release create "v$VERSION" \
+          gh release create "$TAG" \
             "dist/better_py_self-$VERSION-py3-none-any.whl" \
             "dist/better_py_self-$VERSION.tar.gz" \
             --target "$GITHUB_SHA" \
-            --title "v$VERSION" \
-            --notes-file ".github/release-notes/v$VERSION.md"
+            --title "better.py-self v$VERSION" \
+            --latest=false \
+            --notes-file ".github/release-notes/$TAG.md"

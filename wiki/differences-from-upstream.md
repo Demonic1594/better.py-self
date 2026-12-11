@@ -20,8 +20,8 @@ This page summarises them.
 **Same public API.** Code written for discord.py-self runs unchanged: nothing
 public is removed or renamed, and every new parameter is optional.
 
-**Its own distribution name.** The fork installs as `better.py-self` (v2.3.5
-and older used `discord.py-self`). The import is still `discord`, but a
+**Its own distribution name.** On the `better-py-self` branch the fork installs
+as `better.py-self` (`master` and the `vX.Y.Z` releases keep `discord.py-self`). The import is still `discord`, but a
 package that depends on `discord.py-self` pulls upstream from PyPI over this
 fork's files; see [Installation](installation.md).
 

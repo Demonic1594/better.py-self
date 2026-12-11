@@ -11,10 +11,26 @@ Changelog
 This page keeps a detailed human friendly rendering of what's new and changed
 in specific versions.
 
-.. _vp2p3p6_unreleased:
+.. _vp2p3p7_unreleased:
 
 Unreleased
 -----------
+
+Nothing yet.
+
+.. _vp2p3p6:
+
+v2.3.6
+-------
+
+Voice and rate-limit reliability: the voice fixes from dolfies/discord.py-self
+are merged, a disconnect or kick now stays final, network errors during a voice
+handshake are retried, and global rate limits stay correct across a client
+restart. The message cache and evicted-member bookkeeping are faster, and the
+documentation builds with Sphinx 8.1.3. On the ``better-py-self`` branch,
+v2.3.6 is also the first release under the distribution name
+``better.py-self``, tagged ``better-py-self-v2.3.6``; the ``v2.3.6`` release
+from ``master`` keeps the name ``discord.py-self``.
 
 New Features
 ~~~~~~~~~~~~~
@@ -30,8 +46,8 @@ Performance
 Behaviour Changes
 ~~~~~~~~~~~~~~~~~~
 
-- The distribution is renamed from ``discord.py-self`` (upstream's name) to ``better.py-self``. The import is still ``import discord`` and the API is unchanged. Under the old name, pip treated this fork and upstream as one project: ``pip list`` could not tell them apart, ``pip install -U discord.py-self`` would move to upstream once upstream's version passed this fork's, and the fork could not be published under its own name.
-  To update an existing install (this fork up to v2.3.5 is ``discord.py-self`` too), uninstall the old distribution first (``python3 -m pip uninstall discord.py-self``), then install as shown in :ref:`installing`. Requirement lines such as ``discord.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git`` must say ``better.py-self`` instead: pip rejects a name that differs from the package's own. Because both distributions install the ``discord`` package, having both installed leaves only one copy of the files, and uninstalling either one removes them; ``python3 -m discord -v`` now warns when both are installed, and labels the library ``better.py-self`` (it said ``discord.py-self``). A package that depends on ``discord.py-self`` is no longer satisfied by this fork: pip installs upstream over its files. Release files are named ``better_py_self-<version>``. ``discord.__title__`` is now ``'better.py-self'``, and the ``python3 -m discord`` help text, the bug report template, the contributing guide and the offline (LaTeX, man page and Texinfo) documentation builds use the new name too.
+- On the ``better-py-self`` branch, the distribution is renamed from ``discord.py-self`` (upstream's name) to ``better.py-self``. The import is still ``import discord`` and the API is unchanged. Under the old name, pip treated this fork and upstream as one project: ``pip list`` could not tell them apart, ``pip install -U discord.py-self`` would move to upstream once upstream's version passed this fork's, and the fork could not be published under its own name.
+  To update an existing install (this fork's ``master`` branch and ``vX.Y.Z`` releases are ``discord.py-self`` too), uninstall the old distribution first (``python3 -m pip uninstall discord.py-self``), then install as shown in :ref:`installing`. Requirement lines such as ``discord.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git`` must say ``better.py-self`` and name the branch (``@better-py-self``) instead: pip rejects a name that differs from the package's own. Because both distributions install the ``discord`` package, having both installed leaves only one copy of the files, and uninstalling either one removes them; ``python3 -m discord -v`` now warns when both are installed, and labels the library ``better.py-self`` (it said ``discord.py-self``). A package that depends on ``discord.py-self`` is no longer satisfied by this fork: pip installs upstream over its files. Release files are named ``better_py_self-<version>``, and this branch's releases are tagged ``better-py-self-vX.Y.Z``. ``discord.__title__`` is now ``'better.py-self'``, and the ``python3 -m discord`` help text, the bug report template, the contributing guide and the offline (LaTeX, man page and Texinfo) documentation builds use the new name too.
 - :meth:`Guild.join_requests` with ``after`` now yields the oldest request first, as other iterators with ``after`` do; pass ``oldest_first=False`` for newest first (before, it walked forward page by page and was newest first only within each page). With ``after`` and ``oldest_first=False`` (or ``before`` and ``oldest_first=True``), it stops at the first page past the other bound instead of fetching the rest of the history.
 
 Fixes
@@ -47,6 +63,11 @@ Fixes
 - A message added to the cache twice (from ``THREAD_LIST_SYNC``'s recent messages, or :meth:`PrivateCall.fetch_message`) was stored twice, and deleting it removed only one copy, so it stayed in :attr:`Client.cached_messages`. The cache now holds one entry per message id, with the newer copy replacing the older one.
 - A request that was waiting out a global rate limit while the client was closed and logged in again ended a global rate limit that began after the restart: when its own wait was over it reopened the new global lock, and requests went out while Discord still had the account rate limited. Each global rate limit now releases only the lock it closed.
 - Requests that were already waiting on a global rate limit when the client was closed and logged in again were never sent, because the restart replaced the lock they waited on. They are now sent once the client has started again. If that start failed, each of them starts the client again itself, and raises that start's error if it fails.
+
+Documentation
+~~~~~~~~~~~~~~
+
+- The documentation builds with Sphinx 8.1.3 instead of 4.4.0. The ``docs`` extra pins it and no longer lists the ``sphinxcontrib-*`` builders or the ``imghdr`` backport for Python 3.13, which Sphinx 8.1 brings in or no longer needs. Enum defaults in signatures still show as ``<Enum.member: value>``.
 
 .. _vp2p3p5:
 

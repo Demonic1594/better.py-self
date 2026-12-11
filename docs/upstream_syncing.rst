@@ -653,7 +653,11 @@ Packaging (2026-12-11)
     touches ``[project]`` keeps our name. ``discord/__main__.py``
     (``_installed_distributions``) looks up both names for ``-v`` and warns when
     both are installed; upstream looks up only ``discord.py-self``. The release
-    workflow expects ``better_py_self-<version>`` files.
+    workflow (``.github/workflows/release.yml``) is this branch's own: it runs
+    only on ``better-py-self``, expects ``better_py_self-<version>`` files, tags
+    ``better-py-self-vX.Y.Z`` (master keeps ``vX.Y.Z``), reads
+    ``.github/release-notes/better-py-self-vX.Y.Z.md`` and does not mark the
+    release as latest. Keep ours when merging ``master`` in.
     ``discord.__title__``, the ``python -m discord`` help text, the bug report
     template, ``.github/CONTRIBUTING.md``, ``tools/profile_live.py`` and the
     HTML help, LaTeX, man page and Texinfo names in ``docs/conf.py`` also say

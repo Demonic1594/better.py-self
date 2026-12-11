@@ -23,32 +23,34 @@ Installing
 -----------
 
 This fork is not published to PyPI: ``pip install discord.py-self`` installs the
-upstream library instead. Its distribution is named ``better.py-self`` (releases
-up to v2.3.5 used upstream's name), and you still ``import discord``.
+upstream library instead. On the ``better-py-self`` branch and its
+``better-py-self-vX.Y.Z`` releases, its distribution is named ``better.py-self``
+(the fork's ``master`` branch and ``vX.Y.Z`` releases keep upstream's name), and
+you still ``import discord``.
 
-If discord.py-self is installed (upstream, or this fork up to v2.3.5),
-uninstall it first with ``python3 -m pip uninstall discord.py-self``. Both
+If discord.py-self is installed (upstream, or this fork's ``master`` or a
+``vX.Y.Z`` release), uninstall it first with ``python3 -m pip uninstall discord.py-self``. Both
 install the same ``discord`` package, so pip would keep both, and uninstalling
 either one later deletes the files the other needs. ``python3 -m discord -v``
 warns when both are installed, and labels the library ``discord.py-self``
-instead of ``better.py-self`` when the files on disk are upstream's (or this
-fork's up to v2.3.5). A package that depends on ``discord.py-self`` pulls upstream from PyPI over this fork's
+instead of ``better.py-self`` when the files on disk are upstream's (or from this
+fork's ``master`` or a ``vX.Y.Z`` release). A package that depends on ``discord.py-self`` pulls upstream from PyPI over this fork's
 files, and ``pip install better.py-self`` does not install this fork either.
 
-Install it from the repository: ::
+Install it from the repository's ``better-py-self`` branch: ::
 
-    python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git
+    python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git@better-py-self
 
 If you are using Windows, then the following should be used instead: ::
 
-    py -3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git
+    py -3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git@better-py-self
 
-Each `release <https://github.com/Demonic1594/better.py-self/releases>`_ also has a wheel
-that pip can install from its URL.
+Each ``better-py-self-vX.Y.Z`` `release <https://github.com/Demonic1594/better.py-self/releases>`_
+also has a wheel that pip can install from its URL.
 
 To get voice support, add the ``[voice]`` extra, which installs PyNaCl and ``davey``: ::
 
-    python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git@better-py-self"
 
 The ``[speed]`` extra (orjson, mmh3, zstandard, Brotli and aiodns) is recommended and makes
 gateway event handling faster; extras combine as ``[voice,speed]``.
@@ -101,7 +103,7 @@ However, for the quick and dirty:
 
     .. code-block:: shell
 
-        $ pip install -U git+https://github.com/Demonic1594/better.py-self.git
+        $ pip install -U git+https://github.com/Demonic1594/better.py-self.git@better-py-self
 
 Congratulations. You now have a virtual environment all set up.
 
