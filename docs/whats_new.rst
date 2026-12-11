@@ -16,7 +16,17 @@ in specific versions.
 Unreleased
 -----------
 
-Nothing yet.
+Behaviour Changes
+~~~~~~~~~~~~~~~~~~
+
+- The distribution is renamed from ``discord.py-self`` (upstream's name) to ``better.py-self``. The import is still ``import discord`` and the API is unchanged. Under the old name, pip treated this fork and upstream as one project, so ``pip install -U discord.py-self`` could replace one with the other, and the fork could never be published under its own name.
+
+  To update an existing install, uninstall the old distribution first (``python3 -m pip uninstall discord.py-self``), then install as shown in :ref:`installing`. Requirement lines such as ``discord.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git`` must say ``better.py-self`` instead: pip rejects a name that differs from the package's own. Because both distributions install the ``discord`` package, having both installed leaves only one copy of the files, and uninstalling either one removes them; ``python3 -m discord -v`` now warns when both are installed. Release files are named ``better_py_self-<version>``.
+
+Fixes
+~~~~~
+
+- ``python3 -m discord -v`` on a development (non-final) version raised :exc:`importlib.metadata.PackageNotFoundError` when the library ran from a source checkout instead of an installed distribution. It now lists only the distributions it finds.
 
 .. _vp2p3p5:
 

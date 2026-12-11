@@ -23,7 +23,15 @@ Installing
 -----------
 
 This fork is not published to PyPI: ``pip install discord.py-self`` installs the
-upstream library instead. Install it from the repository: ::
+upstream library instead. Its distribution is named ``better.py-self`` (releases
+up to v2.3.5 used upstream's name), and you still ``import discord``.
+
+If upstream discord.py-self is installed, uninstall it first with
+``python3 -m pip uninstall discord.py-self``. Both install the same ``discord``
+package, so pip would keep both, and uninstalling either one later deletes the
+files the other needs. ``python3 -m discord -v`` warns when both are installed.
+
+Install it from the repository: ::
 
     python3 -m pip install -U git+https://github.com/Demonic1594/better.py-self.git
 
@@ -36,7 +44,7 @@ that pip can install from its URL.
 
 To get voice support, add the ``[voice]`` extra, which installs PyNaCl and ``davey``: ::
 
-    python3 -m pip install -U "discord.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
+    python3 -m pip install -U "better.py-self[voice] @ git+https://github.com/Demonic1594/better.py-self.git"
 
 The ``[speed]`` extra (orjson, mmh3, zstandard, Brotli and aiodns) is recommended and makes
 gateway event handling faster; extras combine as ``[voice,speed]``.
