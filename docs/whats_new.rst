@@ -25,6 +25,7 @@ Performance
 ~~~~~~~~~~~
 
 - Tracking evicted member ids (which keeps the ever-seen member count exact) no longer rewrites the whole id set on every ninth eviction batch. Runs are merged size-tiered, so a guild that has evicted a million members spends about 4.6 seconds in total on that bookkeeping instead of about 35, and peak memory while merging is lower. Shrinking batches no longer make it worse: a million ids arriving as a few large batches and then thousands of small ones took about 150 seconds and now take about 1.
+- Removing a deleted message from the message cache no longer scans the cache comparing messages one by one. With the default 1,000 cached messages a ``MESSAGE_DELETE`` cost about 70 microseconds of cache work, and with ``max_messages=100000`` about 8 milliseconds; it is now constant (under a microsecond). The cache uses about 40 bytes more per cached message, about 40 KiB at the default size.
 
 Behaviour Changes
 ~~~~~~~~~~~~~~~~~~
@@ -40,6 +41,7 @@ Fixes
 - :meth:`VoiceClient.disconnect` (and ``move_to(None)``) did not stop the voice websocket poller. If the voice socket had just dropped, the poller woke from its reconnect delay, or finished its reconnect handshake, after the disconnect and joined the channel again. The disconnect now stops the poller first, and leaves the channel even if the poller's reconnect had not finished.
 - A network error while connecting to voice (a refused or timed-out connection to the voice server, or a connection dropped during the handshake) failed :meth:`abc.Connectable.connect` at once instead of being retried like a rejected handshake. With ``reconnect=True`` (the default) it is now retried up to five times. In the automatic reconnect after a dropped voice connection, the same error stopped reconnecting with an "unexpected error"; it now gives up only after those five attempts.
 - When the voice server closed the connection with an unexpected close code, or stopped answering, and the automatic reconnect that followed timed out, the client stopped reconnecting altogether instead of trying again. It now keeps retrying with backoff until it reconnects, the reconnect is refused, you disconnect, or you are disconnected from outside (for example kicked from the channel). Being kicked while the client was joining, or while it waited to reconnect, no longer makes it join the channel again.
+- A message added to the cache twice (from ``THREAD_LIST_SYNC``'s recent messages, or :meth:`PrivateCall.fetch_message`) was stored twice, and deleting it removed only one copy, so it stayed in :attr:`Client.cached_messages`. The cache now holds one entry per message id, with the newer copy replacing the older one.
 
 .. _vp2p3p5:
 

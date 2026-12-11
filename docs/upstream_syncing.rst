@@ -55,10 +55,13 @@ Gateway and websocket (``discord/gateway.py``)
 Connection state (``discord/state.py``)
     The largest concentration of changes:
 
-    - O(1) message cache via ``_messages_index`` (helpers
-      ``_add_message_to_cache`` / ``_remove_message_from_cache``); all
-      appends must go through them. Bulk deletes use
-      ``_remove_messages_from_cache`` (one in-place pass over the deque).
+    - ``_messages`` is a ``_MessageCache`` (an id-keyed ``OrderedDict``
+      with a cap) instead of upstream's ``deque``: lookups and deletes are
+      O(1) and an id is cached once. Use the helpers
+      ``_add_message_to_cache`` / ``_remove_message_from_cache`` /
+      ``_remove_messages_from_cache``; ported upstream code that touches
+      ``_messages`` as a deque (``messages[0]``, ``deque(...)``,
+      ``.remove()``) needs adapting.
     - ``GuildSubscriptions``: once a tick task is past its delay it clears
       ``_task`` before flushing, so a concurrent ``_tick()`` schedules a new
       tick instead of cancelling the in-flight send; tick tasks are held by
