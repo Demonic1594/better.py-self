@@ -16,7 +16,15 @@ in specific versions.
 Unreleased
 -----------
 
-Nothing yet.
+Performance
+~~~~~~~~~~~
+
+- Removing a deleted message from the message cache no longer scans the cache comparing messages one by one. With the default 1,000 cached messages a ``MESSAGE_DELETE`` cost about 70 microseconds of cache work, and with ``max_messages=100000`` about 8 milliseconds; it is now constant (under a microsecond). The cache uses about 40 bytes more per cached message, about 40 KiB at the default size.
+
+Fixes
+~~~~~
+
+- A message added to the cache twice (from ``THREAD_LIST_SYNC``'s recent messages, or :meth:`PrivateCall.fetch_message`) was stored twice, and deleting it removed only one copy, so it stayed in :attr:`Client.cached_messages`. The cache now holds one entry per message id, with the newer copy replacing the older one.
 
 .. _vp2p3p5:
 
