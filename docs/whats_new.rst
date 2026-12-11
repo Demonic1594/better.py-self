@@ -20,7 +20,7 @@ Fixes
 ~~~~~
 
 - A request that was waiting out a global rate limit while the client was closed and logged in again ended a global rate limit that began after the restart: when its own wait was over it reopened the new global lock, and requests went out while Discord still had the account rate limited. Each global rate limit now releases only the lock it closed.
-- Requests that were already waiting on a global rate limit when the client was closed and logged in again were never sent, because the restart replaced the lock they waited on. They are now sent once the restart has happened.
+- Requests that were already waiting on a global rate limit when the client was closed and logged in again were never sent, because the restart replaced the lock they waited on. They are now sent once the client has started again.
 
 .. _vp2p3p5:
 

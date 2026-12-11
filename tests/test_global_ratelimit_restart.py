@@ -17,12 +17,15 @@ woken: nothing sets a gate once _startup() has replaced it.
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
+import discord.http as http_module
 from discord.http import Route
+from discord.utils import MISSING
 
-from test_rate_limit_behavior import FakeResponse, make_http
+from test_rate_limit_behavior import FakeResponse, FakeSession, make_http
 
 
 def _global_429(retry_after: float) -> FakeResponse:
@@ -94,23 +97,31 @@ async def test_overlapping_global_cooldowns_reopen_only_after_the_longest():
 
 
 @pytest.mark.asyncio
-async def test_requests_waiting_on_the_gate_across_a_restart_are_not_stranded():
-    http = make_http([(_global_429(0.3), 0), (FakeResponse(200), 0), (FakeResponse(200), 0)])
-    first = asyncio.create_task(http.request(Route('GET', '/first')))
-    waiting = None
+async def test_requests_waiting_on_the_gate_across_a_restart_are_not_stranded(monkeypatch):
+    http = make_http([])
+    http._hold_global_cooldown(60.0)  # a global cooldown from before the restart
+    waiting = asyncio.create_task(http.request(Route('GET', '/waiting')))
     try:
-        await asyncio.sleep(0.05)  # /first is sleeping out its global 429
-        waiting = asyncio.create_task(http.request(Route('GET', '/waiting')))
-        await asyncio.sleep(0.05)  # /waiting is parked on the closed gate
-        assert not waiting.done()
+        await asyncio.sleep(0.05)
+        assert not waiting.done()  # parked on the closed gate
 
-        _restart(http)
+        # Client.close() + clear(): no session until the next startup
+        http._HTTPClient__session = MISSING
+        http._started = False
+        new_session = FakeSession([(FakeResponse(200), 0)])
+        monkeypatch.setattr(http_module.requests, 'AsyncSession', lambda **kwargs: new_session)
 
-        await asyncio.wait_for(asyncio.gather(first, waiting), 2)
-        sent = [url.rsplit('/', 1)[-1] for _, url, _ in http._HTTPClient__session.requests]
-        assert sorted(sent) == ['first', 'first', 'waiting']
+        async def headers_context():
+            await asyncio.sleep(0.05)  # fetches from the info API
+            return http.headers
+
+        http.client = SimpleNamespace(headers_context=headers_context)
+        http.headers.impersonate = 'chrome'
+        await http.startup()
+
+        await asyncio.wait_for(waiting, 2)
+        assert [url.rsplit('/', 1)[-1] for _, url, _ in new_session.requests] == ['waiting']
     finally:
-        for task in (first, waiting):
-            if task is not None and not task.done():
-                task.cancel()
-        await asyncio.gather(*(t for t in (first, waiting) if t is not None), return_exceptions=True)
+        if not waiting.done():
+            waiting.cancel()
+        await asyncio.gather(waiting, return_exceptions=True)

@@ -1019,7 +1019,8 @@ class HTTPClient:
             if not self._started:
                 await self._startup()
 
-    def _reset_global_gate(self) -> None:
+    def _reset_global_gate(self) -> asyncio.Event:
+        """Installs a new, open global gate and returns the one it replaced (or MISSING)."""
         previous = self._global_over
         self._global_over = asyncio.Event()
         self._global_over.set()
@@ -1028,27 +1029,30 @@ class HTTPClient:
         # Invalidates cooldown releases from before a restart, so they can't
         # reopen the new gate during a cooldown that began after it
         self._global_generation = self._global_generation + 1
-        if previous is not MISSING:
-            # Nothing sets a replaced gate any more, so wake the requests still
-            # waiting on it (the new gate is open)
-            previous.set()
+        return previous
 
     async def _startup(self) -> None:
-        self._reset_global_gate()
+        previous_gate = self._reset_global_gate()
+        try:
+            if self.client is not None:
+                self.headers = await self.client.headers_context()
+            headers = self.headers
 
-        if self.client is not None:
-            self.headers = await self.client.headers_context()
-        headers = self.headers
+            _log.info(
+                'Found user agent "%s", build number %s.',
+                headers.user_agent,
+                headers.super_properties.get('client_build_number'),
+            )
+            _log.info('Found TLS fingerprint target "%s".', headers.impersonate)
 
-        _log.info(
-            'Found user agent "%s", build number %s.',
-            headers.user_agent,
-            headers.super_properties.get('client_build_number'),
-        )
-        _log.info('Found TLS fingerprint target "%s".', headers.impersonate)
-
-        self.__session = requests.AsyncSession(impersonate=headers.impersonate, default_headers=False)
-        self._started = True
+            self.__session = requests.AsyncSession(impersonate=headers.impersonate, default_headers=False)
+            self._started = True
+        finally:
+            if previous_gate is not MISSING:
+                # Nothing sets a replaced gate any more, so wake the requests still
+                # waiting on it (the new gate is open). Only now: woken earlier,
+                # they would find no session. On failure too, so they don't wait forever
+                previous_gate.set()
 
     async def _ensure_asession(self) -> aiohttp.ClientSession:
         """Lazily creates the aiohttp CDN/cloud session on first use."""
