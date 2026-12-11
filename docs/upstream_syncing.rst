@@ -181,7 +181,11 @@ Voice (``discord/voice_client.py``, ``discord/voice_media.py``, ``discord/opus.p
     disconnects and re-raises after its fifth failed handshake instead of
     reporting success; the RTP audio
     level is computed with ``array``/``math.sumprod``; ``Encoder.encode`` /
-    ``Decoder.decode`` return the ctypes buffers' bytes directly.
+    ``Decoder.decode`` return the ctypes buffers' bytes directly. A user
+    disconnect (``VoiceConnectionState.disconnect(abort_connect=True)``)
+    cancels and awaits the websocket poller as well as the connect
+    handshake; upstream and Rapptz/discord.py stop the poller only in
+    ``connect()`` and ``soft_disconnect()``.
 
 Interactions, nonces and chunk requests
     ``utils._generate_nonce`` fills the snowflake's low 22 bits from a
