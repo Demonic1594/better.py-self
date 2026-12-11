@@ -76,9 +76,12 @@ What each one guards:
   ignored ones are written next to them in `pyproject.toml`. `tests/` is linted
   but not reformatted.
 - **pyright** runs in `basic` mode against Python 3.10, pinned to **1.1.394**.
-  Other versions report different errors. There are 3 known warnings (two
-  `# type: ignore` comments in `utils.py` that are only needed when orjson is
-  missing, and one in `ext/commands/bot.py`); errors must stay at 0.
+  Other versions report different errors. Errors must stay at 0. The known
+  warnings are one in `ext/commands/bot.py` and four
+  `Import "requests" could not be resolved from source` (only the sync webhook
+  uses requests, and it is not a dependency), so CI reports 5. With orjson
+  installed (the `speed` extra) you also get two for the `# type: ignore`
+  comments in `utils.py` that are only needed when orjson is missing, 7 in all.
 - **pytest** runs with `asyncio_mode = "strict"`, so every async test needs
   `@pytest.mark.asyncio`, and async fixtures get a function-scoped event loop
   (`asyncio_default_fixture_loop_scope`, which needs pytest-asyncio 0.24 or
