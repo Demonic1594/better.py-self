@@ -1,0 +1,194 @@
+"""
+Voice handshakes and the poller's reconnects survive network errors.
+
+With curl_cffi a failed voice websocket connect, or a recv that hits a
+dropped connection, raises CurlError rather than ConnectionClosed (upstream's
+aiohttp turned read errors into ConnectionClosed). The handshake retried
+only ConnectionClosed, so a single network error failed connect() outright,
+and in the poller's reconnect it escaped the loop and ended the connection.
+
+Separately, when one of the poller's reconnects timed out it went back to
+polling the socket it had just closed, read its 1000 close code as a normal
+disconnect and stopped, although it meant to keep retrying.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+from types import SimpleNamespace
+from typing import Any, List
+
+import pytest
+from curl_cffi import CurlError
+
+import discord.voice_state as voice_module
+from discord.errors import ConnectionClosed
+from discord.voice_state import ConnectionFlowState, VoiceConnectionState
+
+
+class _Backoff:
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        pass
+
+    def delay(self) -> float:
+        return 0.01
+
+
+class _Socket:
+    """A voice websocket: the first poll reports ``first``; once closed, polls fail like curl's."""
+
+    def __init__(self, first: BaseException) -> None:
+        self.first: BaseException | None = first
+        self._close_code: int | None = None
+        self.seq_ack = -1
+
+    async def poll_event(self) -> None:
+        if self._close_code is not None:
+            raise CurlError('WebSocket connection is closed')
+        if self.first is not None:
+            exc, self.first = self.first, None
+            raise exc
+        await asyncio.sleep(3600)
+
+    async def close(self, code: int = 1000, reason: bytes = b'') -> None:
+        self._close_code = code
+
+
+def _connection() -> VoiceConnectionState:
+    conn = VoiceConnectionState.__new__(VoiceConnectionState)
+    conn._state = ConnectionFlowState.connected
+    conn._state_event = asyncio.Event()
+    conn._state_waiters = []
+    conn._connected = threading.Event()
+    conn._connector = None
+    conn._aborted_connector = None
+    conn._runner = None
+    conn._disconnected = asyncio.Event()
+    conn._expecting_disconnect = False
+    conn.ws = _Socket(ConnectionClosed(4000))  # type: ignore[assignment]
+    conn.socket = None
+    conn.timeout = 30.0
+    conn.endpoint = 'voice.example'
+    conn.self_deaf = conn.self_mute = conn.self_video = False
+    conn.voice_client = SimpleNamespace(loop=asyncio.get_running_loop(), stop=lambda: None, cleanup=lambda: None)
+
+    async def voice_disconnect() -> None:
+        conn._expecting_disconnect = True
+
+    async def nothing(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    conn._voice_disconnect = voice_disconnect  # type: ignore[method-assign]
+    conn._voice_connect = nothing  # type: ignore[method-assign]
+    conn._wait_for_state = nothing  # type: ignore[method-assign]
+    conn._handshake_websocket = nothing  # type: ignore[method-assign]
+    conn._pause_socket_reader = lambda: None  # type: ignore[method-assign]
+    conn._stop_socket_reader = lambda: None  # type: ignore[method-assign]
+    return conn
+
+
+@pytest.fixture(autouse=True)
+def _patches(monkeypatch):
+    monkeypatch.setattr(voice_module, 'ExponentialBackoff', _Backoff)
+    monkeypatch.setattr(VoiceConnectionState, 'self_voice_state', property(lambda self: None))
+
+
+@pytest.mark.asyncio
+async def test_the_handshake_retries_after_a_network_error():
+    conn = _connection()
+    attempts: List[bool] = []
+
+    async def connect_websocket(resume: bool) -> Any:
+        attempts.append(resume)
+        if len(attempts) == 1:
+            raise CurlError('Failed to perform, curl: (7) Could not connect to server')
+        conn.state = ConnectionFlowState.websocket_connected
+        return _Socket(ConnectionClosed(4000))
+
+    conn._connect_websocket = connect_websocket  # type: ignore[method-assign]
+
+    await asyncio.wait_for(
+        conn._inner_connect(reconnect=True, self_deaf=False, self_mute=False, self_video=False, resume=False), 2
+    )
+
+    assert attempts == [False, False], 'a network error during the handshake was not retried'
+
+
+@pytest.mark.asyncio
+async def test_the_handshake_still_fails_after_its_last_attempt():
+    conn = _connection()
+    attempts: List[bool] = []
+
+    async def connect_websocket(resume: bool) -> Any:
+        attempts.append(resume)
+        raise CurlError('Failed to perform, curl: (28) Connection timed out')
+
+    conn._connect_websocket = connect_websocket  # type: ignore[method-assign]
+
+    with pytest.raises(CurlError):
+        await asyncio.wait_for(
+            conn._inner_connect(reconnect=True, self_deaf=False, self_mute=False, self_video=False, resume=False), 2
+        )
+    assert len(attempts) == 5
+    assert conn.state is ConnectionFlowState.disconnected
+
+
+@pytest.mark.asyncio
+async def test_a_timed_out_reconnect_is_retried_not_abandoned():
+    conn = _connection()
+    reconnects: List[bool] = []
+
+    async def connect(**kwargs: Any) -> None:
+        reconnects.append(kwargs['resume'])
+        if len(reconnects) == 1:
+            raise asyncio.TimeoutError
+        conn.ws = _Socket(asyncio.CancelledError())  # type: ignore[assignment]
+        conn.ws.first = None  # type: ignore[union-attr]
+
+    conn._connect = connect  # type: ignore[method-assign]
+    runner = conn._runner = asyncio.ensure_future(conn._poll_voice_ws(True))
+    try:
+        for _ in range(100):
+            if len(reconnects) >= 2:
+                break
+            await asyncio.sleep(0.01)
+        assert reconnects == [False, False], 'the poller gave up after one timed-out reconnect'
+        assert not runner.done()
+    finally:
+        runner.cancel()
+        await asyncio.gather(runner, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_a_network_error_while_resuming_ends_cleanly(caplog):
+    conn = _connection()
+    conn.ws = _Socket(CurlError('Recv failure: Connection reset by peer'))  # type: ignore[assignment]
+    resumes: List[bool] = []
+
+    async def connect(**kwargs: Any) -> None:
+        resumes.append(kwargs['resume'])
+        raise CurlError('Failed to perform, curl: (7) Could not connect to server')
+
+    conn._connect = connect  # type: ignore[method-assign]
+    with caplog.at_level(logging.INFO, logger='discord.voice_state'):
+        await asyncio.wait_for(conn._poll_voice_ws(True), 2)
+
+    assert resumes == [True]
+    assert conn.state is ConnectionFlowState.disconnected
+    assert 'Could not resume the voice connection' in caplog.text
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR], 'logged as an unexpected poller error'
+
+
+@pytest.mark.asyncio
+async def test_a_network_error_in_a_moved_reconnect_is_reported_as_failed():
+    conn = _connection()
+    conn.state = ConnectionFlowState.got_both_voice_updates
+
+    async def connect_websocket(resume: bool) -> Any:
+        raise CurlError('Failed to perform, curl: (7) Could not connect to server')
+
+    conn._connect_websocket = connect_websocket  # type: ignore[method-assign]
+
+    assert await asyncio.wait_for(conn._potential_reconnect(), 2) is False

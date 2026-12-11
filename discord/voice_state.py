@@ -642,7 +642,10 @@ class VoiceConnectionState:
                 self.ws = await self._connect_websocket(resume)
                 await self._handshake_websocket()
                 break
-            except ConnectionClosed as exc:
+            except (ConnectionClosed, CurlError) as exc:
+                # With curl_cffi a refused connect or a dropped read raises CurlError,
+                # not ConnectionClosed (upstream's aiohttp reports read errors as
+                # ConnectionClosed), so retry both
                 if reconnect and i < 4:
                     wait = backoff.delay()
                     _log.exception('Failed to connect to voice... Retrying in %ss...', wait)
@@ -655,7 +658,10 @@ class VoiceConnectionState:
                     # last retry used to fall out of the loop, so connect() reported
                     # success and started the poller on a closed websocket
                     if reconnect:
-                        _log.error('Failed to connect to voice after 5 attempts (close code %s).', exc.code)
+                        _log.error(
+                            'Failed to connect to voice after 5 attempts (%s).',
+                            f'close code {exc.code}' if isinstance(exc, ConnectionClosed) else exc,
+                        )
                     await self.disconnect()
                     raise
 
@@ -1009,7 +1015,7 @@ class VoiceConnectionState:
                                 self_video=voice_state.self_video,
                                 resume=True,
                             )
-                        except (asyncio.TimeoutError, ConnectionClosed):
+                        except (asyncio.TimeoutError, ConnectionClosed, CurlError):
                             _log.info('Could not resume the voice connection. Disconnecting...')
                             if self.state is not ConnectionFlowState.disconnected:
                                 await self.disconnect()
@@ -1035,26 +1041,36 @@ class VoiceConnectionState:
 
                 retry = backoff.delay()
                 _log.exception('Disconnected from voice... Reconnecting in %.2fs.', retry)
-                await asyncio.sleep(retry)
-                await self.disconnect(cleanup=False)
-
-                voice_state = self.self_voice_state or self
-                try:
-                    await self._connect(
-                        reconnect=reconnect,
-                        timeout=self.timeout,
-                        self_deaf=voice_state.self_deaf,
-                        self_mute=voice_state.self_mute,
-                        self_video=voice_state.self_video,
-                        resume=False,
-                    )
-                except asyncio.TimeoutError:
-                    # at this point we've retried 5 times... let's continue the loop.
-                    _log.warning('Could not connect to voice... Retrying...')
-                    continue
-                except ConnectionClosed:
-                    _log.warning('Could not reconnect to voice. Giving up.')
+                if not await self._reconnect_until_done(reconnect, retry, backoff):
                     break
+
+    async def _reconnect_until_done(self, reconnect: bool, retry: float, backoff: ExponentialBackoff) -> bool:
+        # Retries a timed-out reconnect here. Going back to poll_event() instead
+        # polled the socket the teardown had just closed, whose 1000 close code
+        # then read as a normal disconnect and stopped the poller for good
+        while True:
+            await asyncio.sleep(retry)
+            await self.disconnect(cleanup=False)
+
+            voice_state = self.self_voice_state or self
+            try:
+                await self._connect(
+                    reconnect=reconnect,
+                    timeout=self.timeout,
+                    self_deaf=voice_state.self_deaf,
+                    self_mute=voice_state.self_mute,
+                    self_video=voice_state.self_video,
+                    resume=False,
+                )
+            except asyncio.TimeoutError:
+                retry = backoff.delay()
+                _log.warning('Could not connect to voice... Retrying in %.2fs.', retry)
+                continue
+            except (ConnectionClosed, CurlError):
+                # _inner_connect has already made its 5 attempts and disconnected
+                _log.warning('Could not reconnect to voice. Giving up.')
+                return False
+            return True
 
     async def _potential_reconnect(self) -> bool:
         try:
@@ -1074,7 +1090,7 @@ class VoiceConnectionState:
         try:
             self.ws = await self._connect_websocket(False)
             await self._handshake_websocket()
-        except (ConnectionClosed, asyncio.TimeoutError):
+        except (ConnectionClosed, CurlError, asyncio.TimeoutError):
             return False
         else:
             return True
